@@ -195,6 +195,16 @@ def process_legacy_smartfeeding_message(topic: str, raw_payload: str) -> bool:
         if "water_level" in data and data["water_level"] is not None:
             readings.append(("SNS_WATER_LEVEL_003", "water_level_percent", float(data["water_level"]), "%"))
 
+        rtc_time = data.get("waktu")
+        rtc_date = data.get("tanggal")
+        if rtc_time or rtc_date:
+            updated_config = dict(device.config or {})
+            if rtc_time and rtc_time != "00:00:00":
+                updated_config["rtc_time"] = str(rtc_time)
+            if rtc_date and rtc_date != "MENUNGGU_RTC":
+                updated_config["rtc_date"] = str(rtc_date)
+            device.config = updated_config
+
         for sensor_id, param, val, unit in readings:
             db.session.add(
                 Telemetry(

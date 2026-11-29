@@ -43,7 +43,8 @@
                 kandangRecoveryHistory: null,
                 kandangEarlyWarning: null,
                 kandangAutomation: null,
-                kandangSanitation: []
+                kandangSanitation: [],
+                feedingSchedule: null
             };
         }
 
@@ -198,6 +199,17 @@
             });
         }
 
+        async getFeedingSchedule() {
+            return await this.request('/api/v1/feeding/schedule');
+        }
+
+        async updateFeedingSchedule(schedules) {
+            return await this.request('/api/v1/feeding/schedule', {
+                method: 'POST',
+                body: { schedules }
+            });
+        }
+
         async getKandangStatus() {
             return await this.request('/api/v1/kandang/status');
         }
@@ -264,7 +276,8 @@
                     kandangRecRes,
                     kandangAutoRes,
                     kandangSanRes,
-                    g2HistRes
+                    g2HistRes,
+                    feedingSchedRes
                 ] = await Promise.allSettled([
                     this.getSummary(),
                     this.getDevices(),
@@ -275,7 +288,8 @@
                     this.getKandangRecoveryHistory(),
                     this.getKandangAutomation(),
                     this.getKandangSanitation(),
-                    this.getGroup2History('day', 40)
+                    this.getGroup2History('day', 40),
+                    this.getFeedingSchedule()
                 ]);
 
                 if (summaryRes.status === 'fulfilled') {
@@ -320,6 +334,10 @@
                     this.state.group2History = g2HistRes.value.data;
                 }
 
+                if (feedingSchedRes && feedingSchedRes.status === 'fulfilled' && feedingSchedRes.value.schedules) {
+                    this.state.feedingSchedule = feedingSchedRes.value.schedules;
+                }
+
                 // Telemetry for active devices
                 const telemetryPromises = ['DEV_001', 'DEV_002', 'DEV_003', 'DEV_004'].map(devId =>
                     this.getTelemetry(devId, 10).catch(() => null)
@@ -343,7 +361,7 @@
             }
         }
 
-        startPolling(intervalMs = 4000) {
+        startPolling(intervalMs = 2000) {
             this.stopPolling();
             this.syncNow();
             this.pollTimer = setInterval(() => {

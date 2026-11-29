@@ -13,6 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from flask import Blueprint, current_app, jsonify, request
+from sqlalchemy import func
 
 from group2_model import Group2Model, Group2ModelUnavailable
 from models import (

@@ -152,6 +152,7 @@ def create_app(test_config=None):
             "firmware_version": device.firmware_version,
             "uptime_seconds": device.uptime_seconds,
             "last_seen_at": isoformat_utc(device.last_seen_at) if device.last_seen_at else None,
+            "config": device.config or {},
         }
 
     def pagination():
@@ -318,6 +319,74 @@ def create_app(test_config=None):
         if device is None:
             return jsonify({"error": {"code": "NOT_FOUND", "message": "Device not found"}}), 404
         return jsonify({"device_id": device.device_id, "config": device.config})
+
+    DEFAULT_FEEDING_SCHEDULE = [
+        {"id": 1, "label": "Pakan Pagi", "time": "06:00", "dose": "3.5 kg Silase"},
+        {"id": 2, "label": "Pakan Siang", "time": "12:00", "dose": "5.0 kg Rumput"},
+        {"id": 3, "label": "Sore Awal", "time": "15:15", "dose": "2.5 kg Hijauan"},
+        {"id": 4, "label": "Pakan Malam", "time": "18:00", "dose": "3.5 kg Konsentrat"},
+    ]
+
+    @app.get("/api/v1/feeding/schedule")
+    def get_feeding_schedule():
+        device = db.session.get(Device, "DEV_003")
+        if device is None:
+            return jsonify({"schedules": DEFAULT_FEEDING_SCHEDULE})
+        cfg = device.config or {}
+        schedules = cfg.get("feeding_schedule") or DEFAULT_FEEDING_SCHEDULE
+        return jsonify({"schedules": schedules})
+
+    @app.post("/api/v1/feeding/schedule")
+    def update_feeding_schedule():
+        body = get_json_object()
+        items = body.get("schedules")
+        if not isinstance(items, list) or len(items) != 4:
+            raise ValidationError("schedules must contain exactly 4 sessions")
+
+        validated = []
+        time_pattern = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+        for idx, item in enumerate(items):
+            if not isinstance(item, dict):
+                raise ValidationError("each schedule item must be an object")
+            time_str = str(item.get("time", "")).strip()
+            if not time_pattern.fullmatch(time_str):
+                raise ValidationError(f"invalid time format at session {idx + 1}: expected HH:MM")
+            default_item = DEFAULT_FEEDING_SCHEDULE[idx]
+            label = str(item.get("label") or default_item["label"]).strip()[:40]
+            dose = str(item.get("dose") or default_item["dose"]).strip()[:60]
+            validated.append({
+                "id": idx + 1,
+                "label": label,
+                "time": time_str,
+                "dose": dose,
+            })
+
+        device = db.session.get(Device, "DEV_003")
+        if device is None:
+            return jsonify({"error": {"code": "NOT_FOUND", "message": "DEV_003 not found"}}), 404
+
+        cfg = dict(device.config or {})
+        cfg["feeding_schedule"] = validated
+        device.config = cfg
+        db.session.commit()
+
+        mqtt_published = False
+        mqtt_service = app.extensions.get("mqtt_service")
+        if mqtt_service is not None and mqtt_service.connected:
+            try:
+                times_csv = ",".join(s["time"] for s in validated)
+                mqtt_service.client.publish("smartfeeding/rtc/schedule/set", times_csv, qos=1, retain=True)
+                cfg_topic = topic_for(device, "config", app.config["MQTT_TOPIC_PREFIX"])
+                mqtt_service.publish(cfg_topic, {
+                    "schema_version": "1.0.0",
+                    "device_id": "DEV_003",
+                    "schedules": validated,
+                })
+                mqtt_published = True
+            except Exception:
+                app.logger.exception("Failed to publish feeding schedule update to MQTT")
+
+        return jsonify({"schedules": validated, "mqtt_published": mqtt_published})
 
     def normalize_rfid_uid(raw_uid):
         if not isinstance(raw_uid, str):

@@ -1469,14 +1469,25 @@
                 <div class="space-y-6 xl:col-span-7">
                     <!-- Feeding Schedule (Crextio Styled Timetable) -->
                     <section class="bento-card p-6 rounded-[28px] bg-white border border-black/[0.05] shadow-xs" aria-labelledby="feeding-schedule-title">
-                        <div class="flex items-center justify-between mb-4 pb-2 border-b border-black/[0.04]">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-2 border-b border-black/[0.04]">
                             <div>
                                 <h4 id="feeding-schedule-title" class="text-sm font-bold text-zinc-900">Jadwal Pemberian Pakan Sapi Otomatis</h4>
-                                <p class="text-xs text-zinc-400">Siklus dispensing terprogram 24 jam</p>
+                                <p class="text-xs text-zinc-400">Siklus dispensing terprogram 24 jam (sinkron ke ESP32 DEV_003)</p>
                             </div>
-                            <span class="rounded-full bg-[#18191D] px-3 py-1 text-[11px] font-semibold text-white">4 Sesi / Hari</span>
+                            <div class="flex items-center gap-2">
+                                <button id="btn-edit-feeding-schedule" type="button" onclick="toggleFeedingScheduleEdit(true)" class="rounded-full bg-[#F8F7F3] hover:bg-zinc-200 border border-black/[0.06] px-3 py-1 text-[11px] font-semibold text-zinc-700 transition cursor-pointer">
+                                    <i class="fa-regular fa-pen-to-square mr-1"></i>Edit Jadwal
+                                </button>
+                                <button id="btn-save-feeding-schedule" type="button" onclick="saveFeedingSchedule()" class="hidden rounded-full bg-[#10B981] hover:bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white transition cursor-pointer">
+                                    <i class="fa-solid fa-check mr-1"></i>Simpan
+                                </button>
+                                <button id="btn-cancel-feeding-schedule" type="button" onclick="toggleFeedingScheduleEdit(false)" class="hidden rounded-full bg-zinc-100 hover:bg-zinc-200 px-3 py-1 text-[11px] font-semibold text-zinc-600 transition cursor-pointer">
+                                    Batal
+                                </button>
+                                <span class="rounded-full bg-[#18191D] px-3 py-1 text-[11px] font-semibold text-white">4 Sesi / Hari</span>
+                            </div>
                         </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                        <div id="feeding-schedule-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                             <div class="rounded-2xl bg-[#F8F7F3] p-4 text-center border border-black/[0.03]">
                                 <span class="text-[10px] font-bold uppercase text-zinc-400">Pakan Pagi</span>
                                 <p class="mt-1 font-mono text-2xl font-bold text-zinc-800">06:00</p>
@@ -1586,9 +1597,11 @@
                                     <span>Debit: 12.5 L/min</span>
                                     <span id="feeder-pump-status-label" class="text-[#065f46] font-bold">READY</span>
                                 </div>
-                                <div class="grid grid-cols-2 gap-2.5">
-                                    <button id="pump2-on-btn" type="button" onclick="controlFeedingActuator('ACT_PUMP_003', 'ON')" class="rounded-full bg-[#18191D] py-2.5 text-xs font-bold text-white hover:bg-zinc-800 transition shadow-2xs">POMPA ON</button>
-                                    <button id="pump2-off-btn" type="button" onclick="controlFeedingActuator('ACT_PUMP_003', 'OFF')" class="rounded-full bg-white py-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100 transition border border-black/[0.06] shadow-2xs">POMPA OFF</button>
+                                <div class="mt-1">
+                                    <button id="pump-pulse-btn" type="button" onclick="pulseFeedingPump()" class="w-full rounded-full bg-[#18191D] py-2.5 text-xs font-bold text-white hover:bg-zinc-800 transition shadow-2xs flex items-center justify-center gap-2 cursor-pointer">
+                                        <i class="fa-solid fa-droplet text-sky-400"></i>
+                                        <span>POMPA AIR (PULSE 450ms)</span>
+                                    </button>
                                 </div>
                             </article>
                         </div>
@@ -3796,6 +3809,176 @@
             }
         }
 
+        let currentFeedingSchedules = [
+            { id: 1, label: 'Pakan Pagi', time: '06:00', dose: '3.5 kg Silase' },
+            { id: 2, label: 'Pakan Siang', time: '12:00', dose: '5.0 kg Rumput' },
+            { id: 3, label: 'Sore Awal', time: '15:15', dose: '2.5 kg Hijauan' },
+            { id: 4, label: 'Pakan Malam', time: '18:00', dose: '3.5 kg Konsentrat' }
+        ];
+        let isEditingFeedingSchedule = false;
+
+        function parseMinutes(hhmm) {
+            const parts = String(hhmm || '').split(':');
+            if (parts.length < 2) return -1;
+            const h = parseInt(parts[0], 10);
+            const m = parseInt(parts[1], 10);
+            if (Number.isNaN(h) || Number.isNaN(m)) return -1;
+            return h * 60 + m;
+        }
+
+        function renderFeedingSchedule(schedules, currentTimeStr) {
+            const grid = document.getElementById('feeding-schedule-grid');
+            if (!grid || !Array.isArray(schedules)) return;
+
+            const now = new Date();
+            const fallbackHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            const nowMins = parseMinutes(currentTimeStr || fallbackHHMM);
+
+            // Tentukan sesi aktif (sesi terdekat yang belum lewat atau sedang berjalan)
+            let activeIdx = schedules.findIndex(s => parseMinutes(s.time) >= nowMins);
+            if (activeIdx === -1) activeIdx = schedules.length - 1;
+
+            grid.innerHTML = schedules.map((item, idx) => {
+                const itemMins = parseMinutes(item.time);
+                const isActive = !isEditingFeedingSchedule && idx === activeIdx;
+                const isDone = !isEditingFeedingSchedule && itemMins < nowMins && !isActive;
+
+                if (isEditingFeedingSchedule) {
+                    return `
+                        <div class="rounded-2xl bg-[#F8F7F3] p-4 text-center border border-emerald-300 ring-1 ring-emerald-200">
+                            <span class="text-[10px] font-bold uppercase text-emerald-700">${item.label}</span>
+                            <input type="time" data-schedule-idx="${idx}" value="${item.time}" class="mt-2 w-full rounded-xl border border-zinc-300 bg-white px-2 py-1.5 text-center font-mono text-base font-bold text-zinc-900 focus:border-emerald-500 focus:outline-none">
+                            <p class="text-[11px] text-zinc-500 mt-1.5">${item.dose}</p>
+                        </div>
+                    `;
+                }
+
+                if (isActive) {
+                    return `
+                        <div class="rounded-2xl bg-[#18191D] text-white p-4 text-center shadow-md ring-2 ring-[#10B981]/40">
+                            <span class="text-[10px] font-bold uppercase text-[#10B981]">${item.label}</span>
+                            <p class="mt-1 font-mono text-2xl font-bold text-white">${item.time}</p>
+                            <p class="text-[11px] text-zinc-300 mt-1 font-medium">${item.dose}</p>
+                            <span class="mt-2 inline-block rounded-full bg-[#10B981] px-2.5 py-0.5 text-[9px] font-bold text-white shadow-2xs">Jadwal Berikutnya</span>
+                        </div>
+                    `;
+                }
+
+                if (isDone) {
+                    return `
+                        <div class="rounded-2xl bg-[#F8F7F3] p-4 text-center border border-black/[0.03]">
+                            <span class="text-[10px] font-bold uppercase text-zinc-400">${item.label}</span>
+                            <p class="mt-1 font-mono text-2xl font-bold text-zinc-800">${item.time}</p>
+                            <p class="text-[11px] text-zinc-500 mt-1">${item.dose}</p>
+                            <span class="mt-2 inline-block rounded-full bg-white px-2.5 py-0.5 text-[9px] font-semibold text-[#065f46] border border-[#a7f3d0] shadow-2xs">Selesai</span>
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div class="rounded-2xl bg-[#F8F7F3] p-4 text-center border border-black/[0.03]">
+                        <span class="text-[10px] font-bold uppercase text-zinc-400">${item.label}</span>
+                        <p class="mt-1 font-mono text-2xl font-bold text-zinc-800">${item.time}</p>
+                        <p class="text-[11px] text-zinc-500 mt-1">${item.dose}</p>
+                        <span class="mt-2 inline-block rounded-full bg-white px-2.5 py-0.5 text-[9px] font-semibold text-zinc-400 border border-zinc-200">Menunggu</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleFeedingScheduleEdit(editing) {
+            isEditingFeedingSchedule = editing;
+            const editBtn = document.getElementById('btn-edit-feeding-schedule');
+            const saveBtn = document.getElementById('btn-save-feeding-schedule');
+            const cancelBtn = document.getElementById('btn-cancel-feeding-schedule');
+            if (editBtn) editBtn.classList.toggle('hidden', editing);
+            if (saveBtn) saveBtn.classList.toggle('hidden', !editing);
+            if (cancelBtn) cancelBtn.classList.toggle('hidden', !editing);
+            renderFeedingSchedule(currentFeedingSchedules, document.getElementById('feeding-rtc-time')?.textContent);
+        }
+
+        async function saveFeedingSchedule() {
+            const inputs = document.querySelectorAll('#feeding-schedule-grid input[type="time"]');
+            const updated = currentFeedingSchedules.map((item, idx) => {
+                const inp = Array.from(inputs).find(el => Number(el.dataset.scheduleIdx) === idx);
+                return {
+                    ...item,
+                    time: inp && inp.value ? inp.value : item.time
+                };
+            });
+
+            if (window.SmartFarmAPI) {
+                try {
+                    const res = await window.SmartFarmAPI.updateFeedingSchedule(updated);
+                    if (res && res.schedules) {
+                        currentFeedingSchedules = res.schedules;
+                    }
+                    toggleFeedingScheduleEdit(false);
+                    const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    const mqttInfo = res && res.mqtt_published ? 'Terkirim ke ESP32' : 'Tersimpan di server';
+                    if (typeof addFeedingHistoryLog === 'function') {
+                        addFeedingHistoryLog(time, 'Update Jadwal Pakan', mqttInfo, '—');
+                    }
+                } catch (err) {
+                    alert('Gagal menyimpan jadwal pakan: ' + err.message);
+                }
+            } else {
+                currentFeedingSchedules = updated;
+                toggleFeedingScheduleEdit(false);
+            }
+        }
+
+        async function pulseFeedingPump() {
+            const btn = document.getElementById('pump-pulse-btn');
+            const statusEl = document.getElementById('feeder-pump-status-label');
+            if (btn) btn.disabled = true;
+
+            const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const latencyStart = performance.now();
+            let success = true;
+            let latencyMs = 15;
+
+            if (window.SmartFarmAPI && window.SmartFarmAPI.isConnected) {
+                try {
+                    await window.SmartFarmAPI.sendCommand('DEV_003', 'ACT_PUMP_003', 'SET_STATE', { state: 'ON' });
+                    latencyMs = Math.max(1, Math.round(performance.now() - latencyStart));
+                } catch (err) {
+                    console.warn('Error sending pulse command to ACT_PUMP_003:', err.message);
+                    success = false;
+                }
+            } else {
+                latencyMs = Math.floor(Math.random() * 15) + 12;
+            }
+
+            if (statusEl) {
+                statusEl.textContent = success ? 'PUMPING (450ms)...' : 'GAGAL (OFFLINE)';
+                statusEl.className = success ? 'text-sky-500 font-bold' : 'text-red-500 font-bold';
+            }
+
+            const tbody = document.getElementById('feeding-activity-tbody');
+            if (tbody) {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="py-2.5 px-2 font-mono text-[11px] text-zinc-400">${time}</td>
+                    <td class="py-2.5 px-2 font-medium text-zinc-800">Pompa Air (Pulse 450ms)</td>
+                    <td class="py-2.5 px-2"><span class="rounded-full ${success ? 'bg-[#ecfdf5] text-[#065f46]' : 'bg-red-50 text-red-600'} px-2 py-0.5 text-[10px] font-bold">${success ? 'Sukses' : 'Gagal (Offline)'}</span></td>
+                    <td class="py-2.5 px-2 font-mono text-zinc-400 text-[11px]">${latencyMs}ms</td>
+                `;
+                tbody.insertBefore(row, tbody.firstChild);
+                if (tbody.children.length > 8) {
+                    tbody.removeChild(tbody.lastChild);
+                }
+            }
+
+            setTimeout(() => {
+                if (statusEl) {
+                    statusEl.textContent = 'READY / STANDBY';
+                    statusEl.className = 'text-[#065f46] font-bold';
+                }
+                if (btn) btn.disabled = false;
+            }, 500);
+        }
+
         async function controlFeedingActuator(actuatorId, state) {
             const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             const params = actuatorId === 'ACT_FEEDER_MOTOR_003'
@@ -4152,15 +4335,15 @@
                     let curTemp = 32.5;
                     let curHum = 65.0;
 
-                    if (temp && vals.temperature_c !== undefined) {
-                        curTemp = Number(vals.temperature_c.toFixed(1));
+                    if (temp && vals.temperature_c != null) {
+                        curTemp = Number(Number(vals.temperature_c).toFixed(1));
                         temp.currentValue = curTemp;
                         temp.values[temp.values.length - 1] = temp.currentValue;
                         const el = document.getElementById('sensor-value-temperature');
                         if (el) el.textContent = temp.currentValue;
                     }
-                    if (hum && vals.humidity_rh !== undefined) {
-                        curHum = Number(vals.humidity_rh.toFixed(1));
+                    if (hum && vals.humidity_rh != null) {
+                        curHum = Number(Number(vals.humidity_rh).toFixed(1));
                         hum.currentValue = Math.round(curHum);
                         hum.values[hum.values.length - 1] = hum.currentValue;
                         const el = document.getElementById('sensor-value-humidity');
@@ -4175,13 +4358,13 @@
                     const thiEl = document.getElementById('sensor-value-thi');
                     if (thiEl) thiEl.textContent = computedThi.toFixed(1);
 
-                    if (sound && vals.sound_rms !== undefined) {
-                        sound.currentValue = Number(vals.sound_rms.toFixed(2));
+                    if (sound && vals.sound_rms != null) {
+                        sound.currentValue = Number(Number(vals.sound_rms).toFixed(2));
                         sound.values[sound.values.length - 1] = sound.currentValue;
                         const el = document.getElementById('sensor-value-sound');
                         if (el) el.textContent = sound.currentValue;
                     }
-                    if (mq && vals.mq135_raw !== undefined) {
+                    if (mq && vals.mq135_raw != null) {
                         mq.currentValue = Math.round(vals.mq135_raw);
                         mq.values[mq.values.length - 1] = mq.currentValue;
                         const el = document.getElementById('sensor-value-nh3');
@@ -4246,11 +4429,11 @@
                         if (trendLabel) trendLabel.textContent = ew.trend || 'STABIL';
                         if (ewMsg && ew.message) ewMsg.textContent = ew.message;
                         if (ewRec && ew.recommendation) ewRec.textContent = `Rekomendasi: ${ew.recommendation}`;
-                        if (curTempEl && ew.current_temp !== undefined) {
-                            curTempEl.innerHTML = `${ew.current_temp.toFixed(1)}<span class="text-xs text-zinc-400 font-normal ml-0.5">°C</span>`;
+                        if (curTempEl && ew.current_temp != null) {
+                            curTempEl.innerHTML = `${Number(ew.current_temp).toFixed(1)}<span class="text-xs text-zinc-400 font-normal ml-0.5">°C</span>`;
                         }
-                        if (estTempEl && ew.estimated_temp_15m !== undefined) {
-                            estTempEl.innerHTML = `${ew.estimated_temp_15m.toFixed(1)}<span class="text-xs text-zinc-400 font-normal ml-0.5">°C</span>`;
+                        if (estTempEl && ew.estimated_temp_15m != null) {
+                            estTempEl.innerHTML = `${Number(ew.estimated_temp_15m).toFixed(1)}<span class="text-xs text-zinc-400 font-normal ml-0.5">°C</span>`;
                         }
 
                         if (trendBadge && trendDot && iconBox) {
@@ -4362,6 +4545,7 @@
                 }
 
                 // 3. Update DEV_003 Smart Feeding Hardware Status & Telemetry
+                let currentRtcTimeStr = null;
                 if (state.devices && state.devices.DEV_003) {
                     const dev003 = state.devices.DEV_003;
                     const badge = document.getElementById('feeding-hardware-badge');
@@ -4372,62 +4556,85 @@
                             ? 'rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-bold text-emerald-700 shadow-2xs'
                             : 'rounded-full bg-zinc-100 border border-zinc-200 px-3 py-1 text-[11px] font-bold text-zinc-500 shadow-2xs';
                     }
-                    if (dev003.last_seen_at) {
-                        const rtcEl = document.getElementById('feeding-rtc-time');
-                        if (rtcEl) {
-                            const dateObj = new Date(dev003.last_seen_at);
-                            rtcEl.textContent = dateObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                        }
+                    const rtcEl = document.getElementById('feeding-rtc-time');
+                    if (dev003.config && dev003.config.rtc_time) {
+                        currentRtcTimeStr = dev003.config.rtc_time;
+                        if (rtcEl) rtcEl.textContent = currentRtcTimeStr;
+                    } else if (dev003.last_seen_at) {
+                        const dateObj = new Date(dev003.last_seen_at);
+                        currentRtcTimeStr = dateObj.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+                        if (rtcEl) rtcEl.textContent = currentRtcTimeStr;
                     }
+                }
+
+                if (state.feedingSchedule && !isEditingFeedingSchedule) {
+                    currentFeedingSchedules = state.feedingSchedule;
+                    renderFeedingSchedule(currentFeedingSchedules, currentRtcTimeStr);
                 }
 
                 if (state.telemetry && state.telemetry.DEV_003 && state.telemetry.DEV_003.length > 0) {
                     const terminal = document.getElementById('feeding-terminal-stream');
-                    let logFeed = null;
-                    let logWater = null;
-
+                    const latestByParam = {};
                     state.telemetry.DEV_003.forEach(t => {
-                        if (t.parameter === 'feed_level_percent') {
-                            const siloCounter = document.querySelector('[data-counter="203"]');
-                            if (siloCounter) siloCounter.textContent = Math.round(t.value * 3.12);
-                            const siloEl = document.getElementById('feeding-silo-percent');
-                            if (siloEl) siloEl.textContent = `${Number(t.value).toFixed(1)}%`;
-                            logFeed = `${Number(t.value).toFixed(1)}%`;
-                        } else if (t.parameter === 'distance_cm') {
-                            const distEl = document.getElementById('feeding-distance-cm');
-                            if (distEl) distEl.textContent = `${Number(t.value).toFixed(1)} cm`;
-                        } else if (t.parameter === 'feed_status') {
-                            const statusEl = document.getElementById('feeding-silo-status');
-                            if (statusEl) {
-                                statusEl.textContent = t.value;
-                                if (t.value === 'LOW') {
-                                    statusEl.className = 'mt-1.5 inline-block rounded-full bg-red-100 text-red-800 px-2 py-0.5 text-[9px] font-bold animate-pulse';
-                                } else if (t.value === 'ERROR') {
-                                    statusEl.className = 'mt-1.5 inline-block rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[9px] font-bold';
-                                } else {
-                                    statusEl.className = 'mt-1.5 inline-block rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[9px] font-bold';
-                                }
-                            }
-                        } else if (t.parameter === 'water_level_percent') {
-                            const waterEl = document.getElementById('feeding-water-percent');
-                            if (waterEl) waterEl.textContent = `${Number(t.value).toFixed(1)}%`;
-                            const waterStatusEl = document.getElementById('feeding-water-status');
-                            if (waterStatusEl) {
-                                const isLow = Number(t.value) <= 20;
-                                waterStatusEl.textContent = isLow ? 'RENDAH' : 'CUKUP';
-                                waterStatusEl.className = isLow
-                                    ? 'mt-1.5 inline-block rounded-full bg-red-100 text-red-800 px-2 py-0.5 text-[9px] font-bold animate-pulse'
-                                    : 'mt-1.5 inline-block rounded-full bg-sky-100 text-sky-800 px-2 py-0.5 text-[9px] font-bold';
-                            }
-                            logWater = `${Number(t.value).toFixed(1)}%`;
+                        if (!(t.parameter in latestByParam)) {
+                            latestByParam[t.parameter] = t;
                         }
                     });
 
-                    if (terminal && (logFeed || logWater)) {
-                        const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    let logFeed = null;
+                    let logWater = null;
+                    let logDist = null;
+
+                    if (latestByParam.feed_level_percent) {
+                        const val = Number(latestByParam.feed_level_percent.value);
+                        const siloCounter = document.querySelector('[data-counter="203"]');
+                        if (siloCounter) siloCounter.textContent = Math.round(val * 3.12);
+                        const siloEl = document.getElementById('feeding-silo-percent');
+                        if (siloEl) siloEl.textContent = `${val.toFixed(1)}%`;
+                        logFeed = `${val.toFixed(1)}%`;
+                    }
+                    if (latestByParam.distance_cm) {
+                        const val = Number(latestByParam.distance_cm.value);
+                        const distEl = document.getElementById('feeding-distance-cm');
+                        if (distEl) distEl.textContent = `${val.toFixed(1)} cm`;
+                        logDist = `${val.toFixed(2)} cm`;
+                    }
+                    if (latestByParam.feed_status) {
+                        const st = String(latestByParam.feed_status.value);
+                        const statusEl = document.getElementById('feeding-silo-status');
+                        if (statusEl) {
+                            statusEl.textContent = st;
+                            if (st === 'LOW') {
+                                statusEl.className = 'mt-1.5 inline-block rounded-full bg-red-100 text-red-800 px-2 py-0.5 text-[9px] font-bold animate-pulse';
+                            } else if (st === 'ERROR') {
+                                statusEl.className = 'mt-1.5 inline-block rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[9px] font-bold';
+                            } else {
+                                statusEl.className = 'mt-1.5 inline-block rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[9px] font-bold';
+                            }
+                        }
+                    }
+                    if (latestByParam.water_level_percent) {
+                        const val = Number(latestByParam.water_level_percent.value);
+                        const waterEl = document.getElementById('feeding-water-percent');
+                        if (waterEl) waterEl.textContent = `${val.toFixed(1)}%`;
+                        const waterStatusEl = document.getElementById('feeding-water-status');
+                        if (waterStatusEl) {
+                            const isLow = val <= 20;
+                            waterStatusEl.textContent = isLow ? 'RENDAH' : 'CUKUP';
+                            waterStatusEl.className = isLow
+                                ? 'mt-1.5 inline-block rounded-full bg-red-100 text-red-800 px-2 py-0.5 text-[9px] font-bold animate-pulse'
+                                : 'mt-1.5 inline-block rounded-full bg-sky-100 text-sky-800 px-2 py-0.5 text-[9px] font-bold';
+                        }
+                        logWater = `${val.toFixed(1)}%`;
+                    }
+
+                    const newestMsgId = state.telemetry.DEV_003[0]?.message_id;
+                    if (terminal && (logFeed || logWater) && newestMsgId && newestMsgId !== window._lastDev003TerminalMsgId) {
+                        window._lastDev003TerminalMsgId = newestMsgId;
+                        const nowStr = currentRtcTimeStr || new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
                         const p = document.createElement('p');
                         p.className = 'text-zinc-300';
-                        p.innerHTML = `<span class="text-zinc-500">[${nowStr}]</span> <span class="text-[#10B981]">[DEV_003]</span> Silo: ${logFeed || 'N/A'}, Air: ${logWater || 'N/A'}`;
+                        p.innerHTML = `<span class="text-zinc-500">[${nowStr}]</span> <span class="text-[#10B981]">[DEV_003]</span> Silo: ${logFeed || 'N/A'} (${logDist || '-'}), Air: ${logWater || 'N/A'}`;
                         terminal.insertBefore(p, terminal.firstChild);
                         while (terminal.children.length > 6) {
                             terminal.removeChild(terminal.lastChild);
@@ -4468,7 +4675,7 @@
             });
 
             // Start polling backend
-            window.SmartFarmAPI.startPolling(4000);
+            window.SmartFarmAPI.startPolling(2000);
         }
 
         // ─── OTOMASI AKTUATOR MODAL LOGIC ───

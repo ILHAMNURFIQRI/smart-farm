@@ -4,8 +4,8 @@
 // =====================================================
 // KONFIGURASI WIFI
 // =====================================================
-const char* WIFI_SSID = "Samsung A17";
-const char* WIFI_PASSWORD = "Fyreablaze";
+const char* WIFI_SSID     = "Agam's A55";
+const char* WIFI_PASSWORD = "ssddffgg";
 
 // =====================================================
 // KONFIGURASI MQTT
