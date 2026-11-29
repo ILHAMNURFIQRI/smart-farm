@@ -185,3 +185,20 @@ class SanitationLog(db.Model):
     status = db.Column(db.String(32), nullable=False, default="SELESAI", index=True)
     notes = db.Column(db.String(500))
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class ActuatorLog(db.Model):
+    __tablename__ = "actuator_log"
+
+    id = db.Column(db.Integer, primary_key=True)
+    device_id = db.Column(
+        db.String(64), db.ForeignKey("device.device_id"), nullable=False, default="DEV_002", index=True
+    )
+    actuator = db.Column(db.String(32), nullable=False, index=True)   # "fan", "led"
+    action = db.Column(db.String(32), nullable=False, index=True)     # "ON", "OFF"
+    mode = db.Column(db.String(32), nullable=False, default="AUTO")   # "AUTO", "MANUAL"
+    trigger_source = db.Column(db.String(64), nullable=False)         # "SUHU_HISTERESIS", "JADWAL_SIRKADIAN", "MANUAL_WEB"
+    trigger_value = db.Column(db.String(64))                          # e.g. "31.2°C", "18:00 WIB"
+    message = db.Column(db.String(500))
+    recorded_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)

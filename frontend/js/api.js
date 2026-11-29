@@ -7,12 +7,18 @@
     'use strict';
 
     const DEFAULT_BASE_URL = (
-        window.location.protocol.startsWith('http') && window.location.port === '5000'
+        typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')
     ) ? window.location.origin : 'http://localhost:5000';
 
     class SmartFarmApiClient {
         constructor() {
-            this.baseUrl = localStorage.getItem('smartfarm_base_url') || DEFAULT_BASE_URL;
+            // Jika halaman dibuka via HTTP/Flask (misal http://localhost:5000 atau http://10.107.127.124:5000),
+            // prioritaskan origin aktif agar tidak terpengaruh cache/localStorage IP lama.
+            if (typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
+                this.baseUrl = window.location.origin;
+            } else {
+                this.baseUrl = localStorage.getItem('smartfarm_base_url') || DEFAULT_BASE_URL;
+            }
             this.controlToken = localStorage.getItem('smartfarm_control_token') || 'replace-with-a-long-random-control-token';
             this.adminToken = localStorage.getItem('smartfarm_admin_token') || 'replace-with-a-long-random-admin-token';
             this.isConnected = false;
@@ -233,12 +239,31 @@
             });
         }
 
+        async controlKandangActuator(actuator, action) {
+            return await this.request('/api/v1/kandang/actuator', {
+                method: 'POST',
+                body: { actuator, action }
+            });
+        }
+
         async getKandangSanitation() {
             return await this.request('/api/v1/kandang/sanitation');
         }
 
         async createKandangSanitation(payload) {
             return await this.request('/api/v1/kandang/sanitation', {
+                method: 'POST',
+                body: payload
+            });
+        }
+
+        async getKandangActuatorLogs(limit = 40, actuator = null) {
+            const query = actuator ? `?limit=${limit}&actuator=${actuator}` : `?limit=${limit}`;
+            return await this.request(`/api/v1/kandang/actuator/logs${query}`);
+        }
+
+        async createKandangActuatorLog(payload) {
+            return await this.request('/api/v1/kandang/actuator/logs', {
                 method: 'POST',
                 body: payload
             });
@@ -277,6 +302,7 @@
                     kandangAutoRes,
                     kandangSanRes,
                     g2HistRes,
+                    kandangActLogsRes,
                     feedingSchedRes
                 ] = await Promise.allSettled([
                     this.getSummary(),
@@ -289,6 +315,7 @@
                     this.getKandangAutomation(),
                     this.getKandangSanitation(),
                     this.getGroup2History('day', 40),
+                    this.getKandangActuatorLogs(30),
                     this.getFeedingSchedule()
                 ]);
 
@@ -304,6 +331,12 @@
 
                 if (eventsRes.status === 'fulfilled' && eventsRes.value.items) {
                     this.state.events = eventsRes.value.items;
+                    const lastRfidEv = this.state.events.find(e => e.device_id === 'DEV_001' && e.event_type === 'COW_TAG_SCANNED');
+                    if (lastRfidEv) {
+                        const uid = lastRfidEv.uid || (lastRfidEv.metadata && lastRfidEv.metadata.uid) || '0D:22:70:05';
+                        const cowId = (lastRfidEv.metadata && lastRfidEv.metadata.cow_id) || ('COW-' + (uid || '').replace(/:/g, ''));
+                        this.state.activeCow = { uid, cow_id: cowId };
+                    }
                 }
 
                 if (g2Res.status === 'fulfilled') {
@@ -330,6 +363,10 @@
                     this.state.kandangSanitation = kandangSanRes.value.items;
                 }
 
+                if (kandangActLogsRes.status === 'fulfilled' && kandangActLogsRes.value) {
+                    this.state.kandangActuatorLogs = kandangActLogsRes.value;
+                }
+
                 if (g2HistRes.status === 'fulfilled' && g2HistRes.value.data) {
                     this.state.group2History = g2HistRes.value.data;
                 }
@@ -340,7 +377,7 @@
 
                 // Telemetry for active devices
                 const telemetryPromises = ['DEV_001', 'DEV_002', 'DEV_003', 'DEV_004'].map(devId =>
-                    this.getTelemetry(devId, 10).catch(() => null)
+                    this.getTelemetry(devId, 30).catch(() => null)
                 );
                 const telemetryResults = await Promise.all(telemetryPromises);
                 ['DEV_001', 'DEV_002', 'DEV_003', 'DEV_004'].forEach((devId, idx) => {
