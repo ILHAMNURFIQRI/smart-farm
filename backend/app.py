@@ -64,7 +64,10 @@ COMMAND_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
 
 def create_app(test_config=None):
-    app = Flask(__name__)
+    backend_dir = os.path.dirname(os.path.abspath(__file__))
+    instance_dir = os.path.join(backend_dir, "instance")
+    os.makedirs(instance_dir, exist_ok=True)
+    app = Flask(__name__, instance_path=instance_dir, instance_relative_config=True)
     app.config.from_mapping(
         SQLALCHEMY_DATABASE_URI=os.getenv("DATABASE_URL", "sqlite:///smart_farm.db"),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
@@ -98,6 +101,8 @@ def create_app(test_config=None):
         r"/model/info": {"origins": cors_origins},
     })
     db.init_app(app)
+    with app.app_context():
+        db.create_all()
     app.extensions["mqtt_service"] = None
     app.extensions["group2_model"] = None
     app.register_blueprint(moo_nitoring_bp)
@@ -693,7 +698,7 @@ def create_app(test_config=None):
 
     @app.cli.command("seed-dev001")
     def seed_dev001_command():
-        """Create or update the Group 1 smart-collar pulse sensor registry."""
+        """Create or update the Group 1 smart-collar sensors and actuator registry."""
         with app.app_context():
             db.create_all()
             device = db.session.get(Device, "DEV_001")
@@ -719,35 +724,85 @@ def create_app(test_config=None):
                 device.device_type = "SMART_COLLAR"
                 device.device_name = "Smart Cattle Collar"
 
-            sensor = db.session.get(SensorRegistry, "SNS_PULSE_001")
-            if sensor and sensor.device_id != "DEV_001":
-                raise ClickException("SNS_PULSE_001 is already assigned to another device")
-            if sensor:
-                sensor.sensor_type = "PULSE_ANALOG"
-                sensor.parameters = ["pulse_raw", "heart_rate_bpm"]
-                sensor.unit = None
-                sensor.sensor_metadata = {
-                    "signal_parameter": "pulse_raw",
-                    "signal_unit": "adc",
-                    "heart_rate_parameter": "heart_rate_bpm",
-                    "heart_rate_unit": "bpm",
-                }
-            else:
-                db.session.add(SensorRegistry(
-                    sensor_id="SNS_PULSE_001",
-                    device_id="DEV_001",
-                    sensor_type="PULSE_ANALOG",
-                    parameters=["pulse_raw", "heart_rate_bpm"],
-                    unit=None,
-                    sensor_metadata={
+            sensors = [
+                (
+                    "SNS_PULSE_001",
+                    "PULSE_ANALOG",
+                    ["pulse_raw", "heart_rate_bpm"],
+                    None,
+                    {
                         "signal_parameter": "pulse_raw",
                         "signal_unit": "adc",
                         "heart_rate_parameter": "heart_rate_bpm",
                         "heart_rate_unit": "bpm",
                     },
+                ),
+                (
+                    "SNS_IMU_001",
+                    "IMU_6DOF",
+                    ["acc_g", "gyro_dps", "restlessness", "stress_score"],
+                    None,
+                    {
+                        "acc_parameter": "acc_g",
+                        "gyro_parameter": "gyro_dps",
+                        "restlessness_parameter": "restlessness",
+                        "stress_parameter": "stress_score",
+                    },
+                ),
+                (
+                    "SNS_LM35_001",
+                    "TEMPERATURE_ANALOG",
+                    ["temperature_c"],
+                    "degC",
+                    {
+                        "temperature_parameter": "temperature_c",
+                    },
+                ),
+                (
+                    "SNS_SOUND_001",
+                    "SOUND_LEVEL",
+                    ["sound_db", "peak_db", "voc_count"],
+                    "dB",
+                    {
+                        "sound_parameter": "sound_db",
+                    },
+                ),
+            ]
+            for s_id, s_type, params, unit, meta in sensors:
+                sensor = db.session.get(SensorRegistry, s_id)
+                if sensor and sensor.device_id != "DEV_001":
+                    raise ClickException(f"{s_id} is already assigned to another device")
+                if sensor:
+                    sensor.sensor_type = s_type
+                    sensor.parameters = params
+                    sensor.unit = unit
+                    sensor.sensor_metadata = meta
+                else:
+                    db.session.add(SensorRegistry(
+                        sensor_id=s_id,
+                        device_id="DEV_001",
+                        sensor_type=s_type,
+                        parameters=params,
+                        unit=unit,
+                        sensor_metadata=meta,
+                    ))
+
+            buzzer = db.session.get(ActuatorRegistry, "ACT_BUZZER_001")
+            if buzzer and buzzer.device_id != "DEV_001":
+                raise ClickException("ACT_BUZZER_001 is already assigned to another device")
+            if buzzer:
+                buzzer.actuator_type = "BUZZER"
+                buzzer.supported_commands = ["SET_STATE", "TRIGGER_BEEP", "ALERT", "CLEAR"]
+            else:
+                db.session.add(ActuatorRegistry(
+                    actuator_id="ACT_BUZZER_001",
+                    device_id="DEV_001",
+                    actuator_type="BUZZER",
+                    supported_commands=["SET_STATE", "TRIGGER_BEEP", "ALERT", "CLEAR"],
+                    actuator_metadata={},
                 ))
             db.session.commit()
-        print("DEV_001 and its analog pulse sensor are registered.")
+        print("DEV_001, its sensors, and buzzer actuator are registered.")
 
     @app.cli.command("seed-dev002")
     def seed_dev002_command():

@@ -84,9 +84,11 @@ def parse_topic(
 class MQTTService:
     def __init__(self, app):
         self.app = app
+        base_client_id = app.config.get("MQTT_CLIENT_ID") or "smart-farm-backend"
+        client_id = f"{base_client_id}-{uuid4().hex[:6]}"
         self.client = mqtt.Client(
             mqtt.CallbackAPIVersion.VERSION2,
-            client_id=app.config["MQTT_CLIENT_ID"],
+            client_id=client_id,
         )
         username = app.config.get("MQTT_USERNAME")
         if username:
@@ -273,11 +275,11 @@ def process_incoming_message(
     device.last_seen_at = message_time
     if message_type == "telemetry":
         for reading in body["readings"]:
-            is_group1_pulse_reading = device.device_id == "DEV_001" and (
-                reading["sensor_id"] == "SNS_PULSE_001"
+            is_group1_registered_reading = device.device_id == "DEV_001" and (
+                reading["sensor_id"] in {"SNS_PULSE_001", "SNS_IMU_001", "SNS_LM35_001", "SNS_SOUND_001"}
                 or reading["parameter"] in {"pulse_raw", "heart_rate_bpm"}
             )
-            if device.device_id in {"DEV_003", "DEV_004"} or is_group1_pulse_reading:
+            if device.device_id in {"DEV_003", "DEV_004"} or is_group1_registered_reading:
                 sensor = db.session.get(SensorRegistry, reading["sensor_id"])
                 if (
                     sensor is None
@@ -307,6 +309,17 @@ def process_incoming_message(
         device.firmware_version = body.get("firmware_version", device.firmware_version)
         device.uptime_seconds = body.get("uptime_seconds", device.uptime_seconds)
     elif message_type == "event":
+        ev_meta = body.get("metadata", {})
+        if body.get("event_type") == "COW_TAG_SCANNED":
+            uid = ev_meta.get("uid") or body.get("uid")
+            cow_id = ev_meta.get("cow_id")
+            cfg = dict(device.config or {})
+            if uid:
+                cfg["active_uid"] = uid
+            if cow_id:
+                cfg["active_cow_id"] = cow_id
+            device.config = cfg
+
         db.session.add(
             FarmEvent(
                 event_id=body["event_id"],

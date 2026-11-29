@@ -290,6 +290,12 @@
 
                 if (eventsRes.status === 'fulfilled' && eventsRes.value.items) {
                     this.state.events = eventsRes.value.items;
+                    const lastRfidEv = this.state.events.find(e => e.device_id === 'DEV_001' && e.event_type === 'COW_TAG_SCANNED');
+                    if (lastRfidEv) {
+                        const uid = lastRfidEv.uid || (lastRfidEv.metadata && lastRfidEv.metadata.uid) || '0D:22:70:05';
+                        const cowId = (lastRfidEv.metadata && lastRfidEv.metadata.cow_id) || ('COW-' + (uid || '').replace(/:/g, ''));
+                        this.state.activeCow = { uid, cow_id: cowId };
+                    }
                 }
 
                 if (g2Res.status === 'fulfilled') {
@@ -322,7 +328,7 @@
 
                 // Telemetry for active devices
                 const telemetryPromises = ['DEV_001', 'DEV_002', 'DEV_003', 'DEV_004'].map(devId =>
-                    this.getTelemetry(devId, 10).catch(() => null)
+                    this.getTelemetry(devId, 30).catch(() => null)
                 );
                 const telemetryResults = await Promise.all(telemetryPromises);
                 ['DEV_001', 'DEV_002', 'DEV_003', 'DEV_004'].forEach((devId, idx) => {
