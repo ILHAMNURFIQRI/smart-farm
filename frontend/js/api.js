@@ -7,12 +7,18 @@
     'use strict';
 
     const DEFAULT_BASE_URL = (
-        window.location.protocol.startsWith('http') && window.location.port === '5000'
+        typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')
     ) ? window.location.origin : 'http://localhost:5000';
 
     class SmartFarmApiClient {
         constructor() {
-            this.baseUrl = localStorage.getItem('smartfarm_base_url') || DEFAULT_BASE_URL;
+            // Jika halaman dibuka via HTTP/Flask (misal http://localhost:5000 atau http://10.107.127.124:5000),
+            // prioritaskan origin aktif agar tidak terpengaruh cache/localStorage IP lama.
+            if (typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
+                this.baseUrl = window.location.origin;
+            } else {
+                this.baseUrl = localStorage.getItem('smartfarm_base_url') || DEFAULT_BASE_URL;
+            }
             this.controlToken = localStorage.getItem('smartfarm_control_token') || 'replace-with-a-long-random-control-token';
             this.adminToken = localStorage.getItem('smartfarm_admin_token') || 'replace-with-a-long-random-admin-token';
             this.isConnected = false;
@@ -239,6 +245,18 @@
             });
         }
 
+        async getKandangActuatorLogs(limit = 40, actuator = null) {
+            const query = actuator ? `?limit=${limit}&actuator=${actuator}` : `?limit=${limit}`;
+            return await this.request(`/api/v1/kandang/actuator/logs${query}`);
+        }
+
+        async createKandangActuatorLog(payload) {
+            return await this.request('/api/v1/kandang/actuator/logs', {
+                method: 'POST',
+                body: payload
+            });
+        }
+
         // ───────── SYNC ENGINE ─────────
 
         _setConnected(connected) {
@@ -271,6 +289,7 @@
                     kandangRecRes,
                     kandangAutoRes,
                     kandangSanRes,
+                    kandangActLogsRes,
                     g2HistRes
                 ] = await Promise.allSettled([
                     this.getSummary(),
@@ -282,6 +301,7 @@
                     this.getKandangRecoveryHistory(),
                     this.getKandangAutomation(),
                     this.getKandangSanitation(),
+                    this.getKandangActuatorLogs(30),
                     this.getGroup2History('day', 40)
                 ]);
 
@@ -321,6 +341,10 @@
 
                 if (kandangSanRes.status === 'fulfilled' && kandangSanRes.value.items) {
                     this.state.kandangSanitation = kandangSanRes.value.items;
+                }
+
+                if (kandangActLogsRes.status === 'fulfilled' && kandangActLogsRes.value) {
+                    this.state.kandangActuatorLogs = kandangActLogsRes.value;
                 }
 
                 if (g2HistRes.status === 'fulfilled' && g2HistRes.value.data) {

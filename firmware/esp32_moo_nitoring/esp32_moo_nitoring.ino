@@ -43,17 +43,17 @@
 
 // ==================== CONFIGURATION ====================
 // Wi-Fi Credentials
-const char* WIFI_SSID     = "lukitafalensiamarjan";
-const char* WIFI_PASSWORD = "siganteng";
+const char* WIFI_SSID     = "Agam's A55";
+const char* WIFI_PASSWORD = "ssddffggg";
 
 // MQTT Broker
-const char* MQTT_BROKER   = "172.20.10.3"; // Ganti dengan IP host/broker
+const char* MQTT_BROKER   = "10.107.127.124"; // Ganti dengan IP host/broker
 const int   MQTT_PORT     = 1883;
 const char* MQTT_USER     = "";
 const char* MQTT_PASS     = "";
 
 // Backend HTTP URL (Fallback & ML Ingestion)
-const char* BACKEND_HTTP_URL = "http://172.20.10.3:5000/api/sensors";
+const char* BACKEND_HTTP_URL = "http://10.107.127.124:5000/api/sensors";
 
 // Farm & Device Metadata (Envelope 1.0.0)
 const char* SCHEMA_VERSION = "1.0.0";

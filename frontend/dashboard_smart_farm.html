@@ -1162,55 +1162,52 @@
 
             <!-- Cleaning Recommendation & Sensor Diagnostics Panel (Clean Cohesive Bento Cards) -->
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <!-- Card 1: Rekomendasi Sanitasi & Pembersihan (Clean White Bento Card) -->
+                <!-- Card 1: Metrik & Kinerja Aktuator Dual Relay (Clean White Bento Card) -->
                 <article class="bento-card p-6 sm:p-7 flex flex-col justify-between gap-5 rounded-[28px] bg-white border border-black/[0.05] shadow-xs">
                     <div class="space-y-4">
                         <!-- Card Header -->
                         <div class="flex items-start justify-between gap-3 pb-3 border-b border-black/[0.04]">
                             <div class="flex items-center gap-3">
-                                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#ecfdf5] border border-[#a7f3d0] text-[#059669]">
-                                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/>
-                                        <path d="M18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z"/>
-                                    </svg>
+                                <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600">
+                                    <i class="fa-solid fa-bolt-lightning text-sm"></i>
                                 </div>
                                 <div>
-                                    <span class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400">K2 · Sanitasi Kandang</span>
-                                    <h4 id="cleaning-title" class="text-sm font-bold text-zinc-900 tracking-tight">Rekomendasi Pembersihan</h4>
+                                    <span class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400">K2 · Kinerja Aktuator Riil</span>
+                                    <h4 class="text-sm font-bold text-zinc-900 tracking-tight">Metrik &amp; Efisiensi Relay</h4>
                                 </div>
                             </div>
-                            <span id="cleaning-priority-badge" class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-bold text-amber-800 shrink-0">
-                                <span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                <span>Disarankan</span>
+                            <span id="actuator-efficiency-badge" class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-bold text-emerald-800 shrink-0">
+                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span>Dual Relay Aktif</span>
                             </span>
                         </div>
 
-                        <!-- Main Advice Callout Surface -->
+                        <!-- Main Advice / Duty Cycle Callout Surface -->
                         <div class="rounded-2xl bg-[#F8F7F3] border border-black/[0.04] p-4">
-                            <span class="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Diagnosis Otomatis</span>
-                            <p id="cleaning-recommendation" class="text-xs leading-relaxed text-zinc-700 font-normal">Memeriksa rekomendasi berdasarkan kondisi sensor...</p>
+                            <span class="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Status Siklus Kerja (Duty Cycle)</span>
+                            <p id="actuator-summary-msg" class="text-xs leading-relaxed text-zinc-700 font-normal">Kipas exhaust dikendalikan histeresis suhu (DHT22), lampu LED beroperasi sesuai fotoperiode 24 jam.</p>
                         </div>
 
-                        <!-- Environmental Drivers (Clean Metric Rows) -->
+                        <!-- Environmental Drivers / Hardware Actuators (Clean Metric Rows) -->
                         <div class="space-y-2">
                             <div class="flex items-center justify-between rounded-xl bg-[#F8F7F3] border border-black/[0.03] px-3.5 py-2.5">
                                 <div class="flex items-center gap-2">
-                                    <span class="h-2 w-2 rounded-full bg-[#10B981]"></span>
-                                    <span class="text-xs font-medium text-zinc-700">Gas Amonia (NH₃)</span>
+                                    <span id="card-fan-dot" class="h-2 w-2 rounded-full bg-zinc-400"></span>
+                                    <span class="text-xs font-medium text-zinc-700">Relay 1: Kipas Exhaust (5V)</span>
                                 </div>
                                 <div class="flex items-center gap-2 font-mono">
-                                    <span id="cleaning-nh3-val" class="text-xs font-bold text-zinc-900 tabular-nums">18 ppm</span>
-                                    <span id="cleaning-nh3-state" class="text-[10px] font-bold text-amber-600">Meningkat</span>
+                                    <span id="card-fan-state" class="text-xs font-bold text-zinc-900 tabular-nums">Standby</span>
+                                    <span id="card-fan-trigger" class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Histeresis Suhu</span>
                                 </div>
                             </div>
                             <div class="flex items-center justify-between rounded-xl bg-[#F8F7F3] border border-black/[0.03] px-3.5 py-2.5">
                                 <div class="flex items-center gap-2">
-                                    <span class="h-2 w-2 rounded-full bg-[#0ea5e9]"></span>
-                                    <span class="text-xs font-medium text-zinc-700">Kelembapan Udara (RH)</span>
+                                    <span id="card-led-dot" class="h-2 w-2 rounded-full bg-zinc-400"></span>
+                                    <span class="text-xs font-medium text-zinc-700">Relay 2: Lampu Sirkadian (4000K)</span>
                                 </div>
                                 <div class="flex items-center gap-2 font-mono">
-                                    <span id="cleaning-hum-val" class="text-xs font-bold text-zinc-900 tabular-nums">65%</span>
-                                    <span id="cleaning-hum-state" class="text-[10px] font-bold text-emerald-600">Ideal</span>
+                                    <span id="card-led-state" class="text-xs font-bold text-zinc-900 tabular-nums">Padam</span>
+                                    <span id="card-led-schedule" class="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">Jadwal 24 Jam</span>
                                 </div>
                             </div>
                         </div>
@@ -1219,12 +1216,12 @@
                     <!-- Footer Status & Action Button -->
                     <div class="pt-3.5 border-t border-black/[0.04] flex items-center justify-between gap-3">
                         <div class="min-w-0">
-                            <span class="block text-[10px] uppercase font-semibold text-zinc-400">Status Tindakan</span>
-                            <p id="cleaning-status" class="text-xs font-semibold text-zinc-800 truncate">Jadwal disarankan</p>
+                            <span class="block text-[10px] uppercase font-semibold text-zinc-400">Penyimpanan Log</span>
+                            <p id="actuator-log-count-txt" class="text-xs font-semibold text-zinc-800 truncate">SQLite DB · Audit Trail</p>
                         </div>
-                        <button type="button" onclick="openSanitationModal()" class="rounded-full bg-[#18191D] hover:bg-zinc-800 text-white px-4 py-2 text-xs font-bold transition shadow-2xs shrink-0 cursor-pointer flex items-center gap-1.5 ml-auto">
-                            <i class="fa-solid fa-calendar-check text-[11px] text-emerald-400"></i>
-                            <span>Catat Pembersihan</span>
+                        <button type="button" onclick="openActuatorLogsModal()" class="rounded-full bg-[#18191D] hover:bg-zinc-800 text-white px-4 py-2 text-xs font-bold transition shadow-2xs shrink-0 cursor-pointer flex items-center gap-1.5 ml-auto">
+                            <i class="fa-solid fa-clock-rotate-left text-[11px] text-emerald-400"></i>
+                            <span>Buka Log Aktuator</span>
                         </button>
                     </div>
                 </article>
@@ -1325,8 +1322,8 @@
                             </div>
                             <span class="rounded-full bg-[#F8F7F3] border border-black/[0.04] px-2 py-0.5 text-[10px] font-mono font-medium text-zinc-500">INMP441</span>
                         </div>
-                        <p class="mt-3 text-3xl font-light tabular-nums text-zinc-900"><span id="sensor-value-sound">0.08</span><span class="text-sm text-zinc-400 ml-0.5 font-normal">RMS</span></p>
-                        <p class="text-[11px] text-zinc-400 font-medium">Intensitas Suara</p>
+                        <p class="mt-3 text-3xl font-light tabular-nums text-zinc-900"><span id="sensor-value-sound">1.2</span><span class="text-sm text-zinc-400 ml-0.5 font-normal">/ 10</span></p>
+                        <p class="text-[11px] text-zinc-400 font-medium">Kebisingan Akustik</p>
                     </div>
                     <p id="sensor-status-sound" class="sensor-status mt-3 text-xs font-medium"></p>
                 </article>
@@ -1353,7 +1350,7 @@
                                 <option value="humidity">Kelembapan (%)</option>
                                 <option value="thi">Indeks Kenyamanan THI</option>
                                 <option value="nh3">Kualitas Udara MQ-135 (Raw)</option>
-                                <option value="sound">Intensitas Suara INMP441 (RMS)</option>
+                                <option value="sound">Intensitas Suara INMP441 (Skala 0–10)</option>
                             </select>
                             <svg class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/></svg>
                         </div>
@@ -2553,15 +2550,15 @@
                 simulation: [650, 580, 510, 540, 490]
             },
             {
-                id: 'sound', name: 'Intensitas Suara (INMP441)', color: '#f43f5e', unit: 'RMS', max: 1.0, optimalMax: 0.15,
-                currentValue: 0.08, variation: 0.04,
-                values: [0.05, 0.04, 0.09, 0.06, 0.07, 0.08],
+                id: 'sound', name: 'Kebisingan Akustik (INMP441)', color: '#f43f5e', unit: '/ 10', max: 10.0, optimalMax: 4.0,
+                currentValue: 1.2, variation: 0.5,
+                values: [0.8, 1.2, 1.0, 1.5, 1.8, 1.2],
                 periodValues: {
-                    week: [0.05, 0.06, 0.08, 0.05, 0.09, 0.07, 0.08],
-                    month: [0.06, 0.07, 0.05, 0.08, 0.07, 0.08],
-                    year: [0.05, 0.06, 0.07, 0.08, 0.07, 0.08]
+                    week: [1.0, 1.2, 1.5, 1.1, 2.0, 1.4, 1.2],
+                    month: [1.2, 1.4, 1.1, 1.6, 1.3, 1.2],
+                    year: [1.1, 1.3, 1.2, 1.5, 1.4, 1.2]
                 },
-                simulation: [0.08, 0.12, 0.06, 0.10, 0.05]
+                simulation: [1.2, 2.4, 1.5, 3.2, 1.1]
             }
         ];
         const chartTimes = ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00'];
@@ -2618,12 +2615,15 @@
                     advice = 'Kualitas udara menurun. Sirkulasi udara perlu ditambah.';
                 }
             } else if (sensor.id === 'sound') {
-                if (sensor.currentValue >= 0.25 || sensor.currentValue >= 75) {
+                if (sensor.currentValue >= 7.0) {
                     state = 'help';
-                    advice = 'Intensitas suara tinggi / kegaduhan ternak terdeteksi.';
-                } else if (sensor.currentValue >= 0.15 || sensor.currentValue >= 60) {
+                    advice = 'Tingkat kebisingan tinggi / anomali kegaduhan ternak terdeteksi (skala > 7.0/10).';
+                } else if (sensor.currentValue >= 4.0) {
                     state = 'attention';
-                    advice = 'Aktivitas akustik ternak meningkat.';
+                    advice = 'Aktivitas akustik ternak meningkat / riuh (skala 4.0 - 7.0/10).';
+                } else {
+                    state = 'normal';
+                    advice = 'Kondisi akustik kandang tenang dan kondusif (skala < 4.0/10).';
                 }
             }
 
@@ -2867,76 +2867,71 @@
                         : 'Kondisi kandang mendukung produktivitas dan kenyamanan ternak.';
             }
 
-            updateCleaningRecommendation(score);
+            updateActuatorMetricsCard();
         }
 
+        function updateActuatorMetricsCard() {
+            const badge = document.getElementById('actuator-efficiency-badge');
+            const summaryMsg = document.getElementById('actuator-summary-msg');
+            const fanDot = document.getElementById('card-fan-dot');
+            const fanState = document.getElementById('card-fan-state');
+            const fanTrigger = document.getElementById('card-fan-trigger');
+            const ledDot = document.getElementById('card-led-dot');
+            const ledState = document.getElementById('card-led-state');
+            const ledSchedule = document.getElementById('card-led-schedule');
+            const logCountTxt = document.getElementById('actuator-log-count-txt');
+
+            const ks = window.SmartFarmAPI && window.SmartFarmAPI.state ? window.SmartFarmAPI.state.kandangStatus : null;
+            const fanIsOn = ks && ks.actuators ? ((ks.actuators.fan_hardware || ks.actuators.fan) === 'ON') : !!actuatorState.fan;
+            const ledIsOn = ks && ks.actuators ? ((ks.actuators.led_hardware || ks.actuators.led) === 'ON') : !!actuatorState.led;
+
+            if (fanDot) fanDot.className = fanIsOn ? 'h-2 w-2 rounded-full bg-emerald-500 animate-pulse' : 'h-2 w-2 rounded-full bg-zinc-400';
+            if (fanState) fanState.textContent = fanIsOn ? 'Aktif (1.450 RPM)' : 'Standby (0 RPM)';
+            if (fanTrigger) {
+                const isAuto = ks && ks.actuators && ks.actuators.fan_auto !== undefined ? ks.actuators.fan_auto : true;
+                fanTrigger.textContent = isAuto ? 'Histeresis DHT22' : 'Manual Override';
+                fanTrigger.className = isAuto ? 'text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded' : 'text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded';
+            }
+
+            if (ledDot) ledDot.className = ledIsOn ? 'h-2 w-2 rounded-full bg-amber-500' : 'h-2 w-2 rounded-full bg-zinc-400';
+            if (ledState) ledState.textContent = ledIsOn ? 'Menyala (4000K)' : 'Padam';
+            if (ledSchedule) {
+                const isAuto = ks && ks.actuators && ks.actuators.led_auto !== undefined ? ks.actuators.led_auto : true;
+                ledSchedule.textContent = isAuto ? 'Jadwal 24 Jam' : 'Manual Override';
+                ledSchedule.className = isAuto ? 'text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded' : 'text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded';
+            }
+
+            if (summaryMsg) {
+                if (fanIsOn && ledIsOn) {
+                    summaryMsg.textContent = 'Relay 1 (Kipas) & Relay 2 (Lampu) aktif bersamaan. Sirkulasi pembuangan panas dan fotoperiode sirkadian berjalan.';
+                } else if (fanIsOn) {
+                    summaryMsg.textContent = 'Relay 1 (Kipas) aktif mereduksi suhu kandang. Relay 2 (Lampu) dalam kondisi padam / standby.';
+                } else if (ledIsOn) {
+                    summaryMsg.textContent = 'Relay 2 (Lampu 4000K) menyala sesuai jadwal fotoperiode sirkadian. Suhu mikroklimat stabil.';
+                } else {
+                    summaryMsg.textContent = 'Kedua relay dalam kondisi standby. Mikroklimat kandang berada pada rentang batas aman.';
+                }
+            }
+
+            const logs = (window.SmartFarmAPI && window.SmartFarmAPI.state && window.SmartFarmAPI.state.kandangActuatorLogs) || [];
+            if (logCountTxt && logs.length > 0) {
+                logCountTxt.textContent = `${logs.length} Log Tersimpan · Audit Trail`;
+            }
+
+            // Sync modal header summaries if modal exists
+            const modalFan = document.getElementById('modal-act-fan-status');
+            const modalLed = document.getElementById('modal-act-led-status');
+            if (modalFan) modalFan.textContent = fanIsOn ? 'Aktif · 1.450 RPM' : 'Standby (0 RPM)';
+            if (modalLed) modalLed.textContent = ledIsOn ? 'Menyala (42 Watt)' : 'Padam / Standby';
+        }
+
+        // Backward compatibility stubs
         function updateCleaningRecommendation(score) {
-            const recommendation = document.getElementById('cleaning-recommendation');
-            const status = document.getElementById('cleaning-status');
-            const badge = document.getElementById('cleaning-priority-badge');
-            if (!recommendation || !status) return;
-
-            const nh3 = sensorSeries.find(item => item.id === 'nh3');
-            const hum = sensorSeries.find(item => item.id === 'humidity');
-            const nh3Condition = nh3 ? getSensorCondition(nh3) : { state: 'normal' };
-
-            let estimatedNh3Ppm = 5;
-            if (nh3) {
-                const nh3Val = document.getElementById('cleaning-nh3-val');
-                const nh3State = document.getElementById('cleaning-nh3-state');
-                const rawVal = Number(nh3.currentValue) || 120;
-                estimatedNh3Ppm = Math.max(1, Math.round((rawVal / 850) * 25));
-                if (nh3Val) nh3Val.textContent = `${estimatedNh3Ppm} ppm (${rawVal} Raw)`;
-                if (nh3State) {
-                    nh3State.textContent = estimatedNh3Ppm >= 25 ? 'Kritis' : estimatedNh3Ppm >= 18 ? 'Meningkat' : 'Normal';
-                    nh3State.className = estimatedNh3Ppm >= 25 ? 'text-[10px] font-bold text-rose-600' : estimatedNh3Ppm >= 18 ? 'text-[10px] font-bold text-amber-600' : 'text-[10px] font-bold text-emerald-600';
-                }
-            }
-            if (hum) {
-                const humVal = document.getElementById('cleaning-hum-val');
-                const humState = document.getElementById('cleaning-hum-state');
-                if (humVal) humVal.textContent = `${hum.currentValue}%`;
-                if (humState) {
-                    humState.textContent = hum.currentValue >= 80 ? 'Lembap' : hum.currentValue <= 50 ? 'Kering' : 'Ideal';
-                    humState.className = hum.currentValue >= 80 ? 'text-[10px] font-bold text-amber-600' : 'text-[10px] font-bold text-emerald-600';
-                }
-            }
-
-            if (estimatedNh3Ppm >= 25 || score < 50) {
-                recommendation.textContent = 'Segera lakukan pembersihan menyeluruh. Bersihkan saluran kotoran, ganti serbuk alas yang basah, dan hidupkan ventilasi silang.';
-                status.textContent = 'Prioritas tinggi · Perlu tindakan segera';
-                status.className = 'text-xs font-semibold text-rose-600 truncate';
-                if (badge) {
-                    badge.className = 'inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-3 py-1 text-[11px] font-bold text-rose-700 shrink-0';
-                    badge.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse"></span><span>Prioritas Tinggi</span>';
-                }
-            } else if (estimatedNh3Ppm >= 18 || score < 75) {
-                recommendation.textContent = 'Jadwalkan pembersihan ringan pada area dengan penumpukan kotoran, lalu pastikan jalur air minum tidak bocor ke alas kandang.';
-                status.textContent = 'Jadwal disarankan · Pantau amonia';
-                status.className = 'text-xs font-semibold text-amber-700 truncate';
-                if (badge) {
-                    badge.className = 'inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-bold text-amber-800 shrink-0';
-                    badge.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span><span>Disarankan</span>';
-                }
-            } else {
-                recommendation.textContent = 'Kondisi kandang relatif bersih. Pertahankan siklus pembersihan harian dan kontrol kelembapan lantai.';
-                status.textContent = 'Terawat baik · Kondisi optimal';
-                status.className = 'text-xs font-semibold text-emerald-700 truncate';
-                if (badge) {
-                    badge.className = 'inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-bold text-emerald-800 shrink-0';
-                    badge.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span><span>Optimal</span>';
-                }
-            }
+            updateActuatorMetricsCard();
         }
 
         function markCleaningDone() {
-            const status = document.getElementById('cleaning-status');
-            const now = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-            if (status) {
-                status.textContent = `Pembersihan dicatat selesai · ${now} WIB`;
-                status.className = 'text-xs font-semibold text-emerald-700 truncate';
-            }
-            createNotification('cleaning-done', 'Sanitasi Kandang Dicatat', `Pembersihan Blok A ditandai selesai pada ${now} WIB.`, 'info');
+            openActuatorLogsModal();
         }
 
         function setSensorPeriod(period) {
@@ -3005,7 +3000,7 @@
                         humidity: { name: 'Kelembapan (%)', data: hums },
                         thi: { name: 'Indeks THI Sapi (pts)', data: this_ },
                         nh3: { name: 'Kualitas Gas (Raw)', data: mqs },
-                        sound: { name: 'Intensitas Suara (RMS)', data: sounds },
+                        sound: { name: 'Kebisingan Akustik (Skala 0–10)', data: sounds.map(v => { const n = Number(v) || 0; return Math.min(10.0, Number((n <= 1.0 ? n * 50.0 : n).toFixed(1))); }) },
                     };
 
                     if (isSingle && seriesMap[selectedSensor]) {
@@ -3016,7 +3011,7 @@
                             { name: 'Kelembapan', data: hums.map(v => Math.round(Math.min(100, v))) },
                             { name: 'Indeks THI', data: this_.map(v => Math.round(Math.min(100, v))) },
                             { name: 'Kualitas Gas', data: mqs.map(v => Math.round(Math.min(100, (v / 1024) * 100))) },
-                            { name: 'Intensitas Suara', data: sounds.map(v => Math.round(Math.min(100, (v / 0.1) * 100))) },
+                            { name: 'Intensitas Suara', data: sounds.map(v => { const n = Number(v) || 0; const s = Math.min(10.0, n <= 1.0 ? n * 50.0 : n); return Math.round(s * 10); }) },
                         ];
                     }
 
@@ -3060,7 +3055,7 @@
                         humidity: { name: 'Kelembapan (%)', data: hums },
                         thi: { name: 'Indeks THI Sapi (pts)', data: this_ },
                         nh3: { name: 'Kualitas Gas (Raw)', data: mqs },
-                        sound: { name: 'Intensitas Suara (RMS)', data: sounds },
+                        sound: { name: 'Kebisingan Akustik (Skala 0–10)', data: sounds.map(v => { const n = Number(v) || 0; return Math.min(10.0, Number((n <= 1.0 ? n * 50.0 : n).toFixed(1))); }) },
                     };
 
                     if (isSingle && seriesMap[selectedSensor]) {
@@ -3071,7 +3066,7 @@
                             { name: 'Kelembapan', data: hums.map(v => Math.round(Math.min(100, v))) },
                             { name: 'Indeks THI', data: this_.map(v => Math.round(Math.min(100, v))) },
                             { name: 'Kualitas Gas', data: mqs.map(v => Math.round(Math.min(100, (v / 1024) * 100))) },
-                            { name: 'Intensitas Suara', data: sounds.map(v => Math.round(Math.min(100, (v / 0.1) * 100))) },
+                            { name: 'Intensitas Suara', data: sounds.map(v => { const n = Number(v) || 0; const s = Math.min(10.0, n <= 1.0 ? n * 50.0 : n); return Math.round(s * 10); }) },
                         ];
                     }
 
@@ -3432,6 +3427,8 @@
                     bzBtn.textContent = isOn ? 'Matikan' : 'Uji Bunyi';
                 }
             }
+
+            updateActuatorMetricsCard();
         }
 
         async function toggleActuator(type) {
@@ -4142,10 +4139,12 @@
                     if (thiEl) thiEl.textContent = computedThi.toFixed(1);
 
                     if (sound && vals.sound_rms !== undefined) {
-                        sound.currentValue = Number(vals.sound_rms.toFixed(2));
+                        const rawRms = Number(vals.sound_rms) || 0;
+                        const soundLevel = Math.min(10.0, Number((rawRms * 50.0).toFixed(1)));
+                        sound.currentValue = soundLevel;
                         sound.values[sound.values.length - 1] = sound.currentValue;
                         const el = document.getElementById('sensor-value-sound');
-                        if (el) el.textContent = sound.currentValue;
+                        if (el) el.textContent = soundLevel.toFixed(1);
                     }
                     if (mq && vals.mq135_raw !== undefined) {
                         mq.currentValue = Math.round(vals.mq135_raw);
@@ -4350,6 +4349,19 @@
                     if (ledDesc && ks.automation && ks.automation.led_start_time) {
                         ledDesc.textContent = `Relay GPIO 27 · Jadwal ${ks.automation.led_start_time}`;
                     }
+
+                    if (ks.automation) {
+                        const fanOnThreshold = ks.automation.fan_on_temp !== undefined ? ks.automation.fan_on_temp : 30.5;
+                        const fanOffThreshold = ks.automation.fan_off_temp !== undefined ? ks.automation.fan_off_temp : 28.5;
+                        const modalFanHist = document.getElementById('modal-act-fan-histeresis');
+                        if (modalFanHist) modalFanHist.textContent = `Histeresis: ${fanOnThreshold}°C / ${fanOffThreshold}°C`;
+
+                        const ledStart = ks.automation.led_start_time || '18:00';
+                        const ledStop = ks.automation.led_stop_time || '06:00';
+                        const modalLedSched = document.getElementById('modal-act-led-schedule');
+                        if (modalLedSched) modalLedSched.textContent = `Jadwal: ${ledStart} - ${ledStop} (24 Jam)`;
+                    }
+                    updateActuatorMetricsCard();
                 }
 
                 // 2. Update DEV_004 Smart Gate & AI Surveillance
@@ -4713,40 +4725,21 @@
             }
         }
 
-        // ─── SANITASI KANDANG MODAL & LOGS LOGIC ───
-        async function openSanitationModal() {
+        // ─── ACTUATOR LOGS & OPERATIONAL AUDIT TRAIL LOGIC ───
+        let currentActuatorFilter = 'all';
+
+        async function openActuatorLogsModal() {
             const modal = document.getElementById('sanitation-detail-modal');
-            const dateInput = document.getElementById('sanitation-date');
-            if (dateInput) {
-                const now = new Date();
-                const offset = now.getTimezoneOffset() * 60000;
-                const localISOTime = (new Date(now.getTime() - offset)).toISOString().slice(0, 16);
-                dateInput.value = localISOTime;
-            }
-
-            const nh3 = sensorSeries.find(s => s.id === 'nh3');
-            const hum = sensorSeries.find(s => s.id === 'humidity');
-            const rawVal = nh3 ? Number(nh3.currentValue) : 120;
-            const estimatedPpm = Math.max(1, Math.round((rawVal / 850) * 25));
-            const humVal = hum ? Number(hum.currentValue) : 75;
-
-            const modalNh3El = document.getElementById('modal-san-nh3');
-            const modalHumEl = document.getElementById('modal-san-hum');
-            const modalDiagEl = document.getElementById('modal-san-diag');
-            if (modalNh3El) modalNh3El.textContent = `${estimatedPpm} ppm (${rawVal} Raw)`;
-            if (modalHumEl) modalHumEl.textContent = `${humVal}%`;
-            if (modalDiagEl) {
-                modalDiagEl.textContent = estimatedPpm >= 18 || humVal >= 80
-                    ? 'Terdeteksi akumulasi gas/kelembapan. Disarankan pembersihan kotoran & sirkulasi udara.'
-                    : 'Kondisi sanitasi kandang dalam batas aman. Pertahankan siklus terjadwal.';
-            }
-
-            renderSanitationHistory();
-
             if (modal) {
                 modal.classList.remove('hidden');
                 modal.classList.add('flex');
             }
+            await loadAndRenderActuatorLogs();
+        }
+
+        // Backward compatibility alias
+        function openSanitationModal() {
+            openActuatorLogsModal();
         }
 
         function closeSanitationModal() {
@@ -4757,89 +4750,148 @@
             }
         }
 
-        async function submitSanitationLog() {
-            const typeInput = document.getElementById('sanitation-type');
-            const dateInput = document.getElementById('sanitation-date');
-            const opInput = document.getElementById('sanitation-operator');
-            const statusInput = document.getElementById('sanitation-status');
-            const notesInput = document.getElementById('sanitation-notes');
-            const btn = document.getElementById('btn-submit-sanitation');
-
-            const payload = {
-                cleaning_type: typeInput ? typeInput.value : 'Sanitasi & Semprot Kandang',
-                scheduled_at: dateInput && dateInput.value ? new Date(dateInput.value).toISOString() : new Date().toISOString(),
-                operator_name: opInput && opInput.value.trim() ? opInput.value.trim() : 'Tim Peternak',
-                status: statusInput ? statusInput.value : 'SELESAI',
-                notes: notesInput ? notesInput.value.trim() : ''
-            };
-
-            if (btn) btn.disabled = true;
-
-            try {
-                if (window.SmartFarmAPI && window.SmartFarmAPI.isConnected) {
-                    await window.SmartFarmAPI.createKandangSanitation(payload);
-                    await window.SmartFarmAPI.syncNow();
-                } else {
-                    const localLogs = JSON.parse(localStorage.getItem('smartfarm_sanitation_logs') || '[]');
-                    localLogs.unshift({
-                        ...payload,
-                        id: Date.now(),
-                        created_at: new Date().toISOString()
-                    });
-                    localStorage.setItem('smartfarm_sanitation_logs', JSON.stringify(localLogs));
-                }
-                createNotification('sanitation-logged', 'Sanitasi Berhasil Dicatat', `${payload.cleaning_type} (${payload.status}) oleh ${payload.operator_name}`, 'info');
-                if (notesInput) notesInput.value = '';
-                renderSanitationHistory();
-            } catch (err) {
-                alert(`Gagal menyimpan log sanitasi: ${err.message}`);
-            } finally {
-                if (btn) btn.disabled = false;
-            }
+        function filterActuatorLogs(type) {
+            currentActuatorFilter = type;
+            document.querySelectorAll('.act-filter-btn').forEach(btn => {
+                const isTarget = btn.dataset.filter === type;
+                btn.classList.toggle('bg-zinc-900', isTarget);
+                btn.classList.toggle('text-white', isTarget);
+                btn.classList.toggle('bg-zinc-100', !isTarget);
+                btn.classList.toggle('text-zinc-600', !isTarget);
+            });
+            renderActuatorLogsList();
         }
 
-        function renderSanitationHistory() {
-            const listContainer = document.getElementById('sanitation-history-list');
+        async function loadAndRenderActuatorLogs() {
+            try {
+                if (window.SmartFarmAPI && typeof window.SmartFarmAPI.getKandangActuatorLogs === 'function') {
+                    const res = await window.SmartFarmAPI.getKandangActuatorLogs(50);
+                    if (res && res.logs) {
+                        window.SmartFarmAPI.state.kandangActuatorLogs = res.logs;
+                    }
+                }
+            } catch (e) {
+                console.warn('Gagal memuat log aktuator dari backend:', e);
+            }
+            renderActuatorLogsList();
+        }
+
+        function renderActuatorLogsList() {
+            const listContainer = document.getElementById('actuator-history-list');
             if (!listContainer) return;
 
-            let items = (window.SmartFarmAPI && window.SmartFarmAPI.state && window.SmartFarmAPI.state.kandangSanitation) || [];
+            let items = (window.SmartFarmAPI && window.SmartFarmAPI.state && window.SmartFarmAPI.state.kandangActuatorLogs) || [];
             if (items.length === 0) {
-                items = JSON.parse(localStorage.getItem('smartfarm_sanitation_logs') || '[]');
+                items = JSON.parse(localStorage.getItem('smartfarm_actuator_logs') || '[]');
+            }
+
+            if (currentActuatorFilter !== 'all') {
+                items = items.filter(i => (i.actuator || '').toLowerCase() === currentActuatorFilter.toLowerCase());
             }
 
             if (items.length === 0) {
                 listContainer.innerHTML = `
                     <div class="p-6 text-center text-zinc-400 text-xs">
-                        <i class="fa-solid fa-broom text-2xl text-zinc-300 mb-2 block"></i>
-                        Belum ada riwayat sanitasi tersimpan. Isi formulir di samping untuk mencatat.
+                        <i class="fa-solid fa-bolt-lightning text-2xl text-zinc-300 mb-2 block"></i>
+                        Belum ada log transisi relay tersimpan untuk filter ini.
                     </div>
                 `;
                 return;
             }
 
-            listContainer.innerHTML = items.slice(0, 15).map(item => {
-                const dateStr = item.scheduled_at ? new Date(item.scheduled_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Baru saja';
-                const isDone = item.status === 'SELESAI';
-                const badgeColor = isDone ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200';
+            listContainer.innerHTML = items.map(item => {
+                const isFan = (item.actuator || '').toLowerCase() === 'fan';
+                const isON = (item.action || '').toUpperCase() === 'ON';
+                const actionBadge = isON
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-zinc-100 text-zinc-600 border-zinc-200';
+                const iconClass = isFan ? 'fa-solid fa-fan' : 'fa-solid fa-lightbulb';
+                const iconColor = isFan ? (isON ? 'text-emerald-600' : 'text-zinc-400') : (isON ? 'text-amber-500' : 'text-zinc-400');
+                const actName = isFan ? 'Relay 1: Kipas Exhaust (5V)' : 'Relay 2: Lampu Sirkadian (4000K)';
+                const dateStr = item.recorded_at
+                    ? new Date(item.recorded_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' WIB'
+                    : 'Baru saja';
+                const modeBadge = item.mode === 'MANUAL'
+                    ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">MANUAL</span>'
+                    : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">AUTO</span>';
+
                 return `
-                    <div class="p-3 rounded-2xl bg-[#FAF9F5] border border-black/[0.04] flex items-start justify-between gap-3 text-xs">
-                        <div class="space-y-1 min-w-0">
-                            <div class="flex items-center gap-2">
-                                <span class="font-bold text-zinc-900 truncate">${item.cleaning_type}</span>
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeColor}">
-                                    ${item.status}
-                                </span>
+                    <div class="p-2.5 rounded-2xl bg-[#FAF9F5] border border-black/[0.04] flex items-start justify-between gap-2.5 text-xs">
+                        <div class="flex items-start gap-2.5 min-w-0">
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-white border border-black/[0.05] ${iconColor} text-xs mt-0.5">
+                                <i class="${iconClass}"></i>
+                            </span>
+                            <div class="space-y-0.5 min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="font-bold text-zinc-900 truncate text-[11px]">${actName}</span>
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${actionBadge}">
+                                        ${item.action}
+                                    </span>
+                                    ${modeBadge}
+                                </div>
+                                <p class="text-zinc-500 text-[10px] leading-tight">
+                                    ${item.message || `Transisi oleh ${item.trigger_source || 'system'}`}
+                                </p>
                             </div>
-                            <p class="text-zinc-500 text-[11px]">
-                                <i class="fa-regular fa-user mr-1 text-[10px]"></i>Petugas: <strong>${item.operator_name || 'Peternak'}</strong> · 
-                                <i class="fa-regular fa-clock ml-1 mr-1 text-[10px]"></i>${dateStr}
-                            </p>
-                            ${item.notes ? `<p class="text-zinc-600 text-[11px] italic bg-white/70 p-2 rounded-xl border border-black/[0.03] mt-1">${escapeHTML(item.notes)}</p>` : ''}
                         </div>
-                        <span class="h-2 w-2 rounded-full ${isDone ? 'bg-emerald-500' : 'bg-blue-500'} shrink-0 mt-1.5"></span>
+                        <div class="text-right shrink-0">
+                            <span class="text-[10px] font-mono text-zinc-400 block">${dateStr}</span>
+                            <span class="text-[9px] text-zinc-500">${item.trigger_value ? item.trigger_value : ''}</span>
+                        </div>
                     </div>
                 `;
             }).join('');
+        }
+
+        async function submitActuatorTestCommand() {
+            const devSelect = document.getElementById('act-test-device');
+            const actSelect = document.getElementById('act-test-action');
+            const notesInput = document.getElementById('act-test-notes');
+            const btn = document.getElementById('btn-submit-act-log');
+
+            if (!devSelect || !actSelect) return;
+            const actuator = devSelect.value;
+            const action = actSelect.value;
+            const notes = notesInput ? notesInput.value.trim() : '';
+
+            if (btn) btn.disabled = true;
+
+            try {
+                if (window.SmartFarmAPI && typeof window.SmartFarmAPI.controlKandangActuator === 'function') {
+                    await window.SmartFarmAPI.controlKandangActuator(actuator, action);
+                    await window.SmartFarmAPI.syncNow();
+                } else {
+                    const localLogs = JSON.parse(localStorage.getItem('smartfarm_actuator_logs') || '[]');
+                    localLogs.unshift({
+                        id: Date.now(),
+                        device_id: 'DEV_002',
+                        actuator: actuator,
+                        action: action,
+                        mode: action === 'AUTO' ? 'AUTO' : 'MANUAL',
+                        trigger_source: 'dashboard_test',
+                        trigger_value: notes || 'Uji coba manual dashboard',
+                        message: `Perintah ${action} dikirim ke ${actuator} via dashboard`,
+                        recorded_at: new Date().toISOString()
+                    });
+                    localStorage.setItem('smartfarm_actuator_logs', JSON.stringify(localLogs));
+                }
+
+                createNotification('actuator-cmd-sent', 'Perintah Relay Terkirim', `Perintah ${action} untuk ${actuator === 'fan' ? 'Kipas' : 'Lampu'} berhasil diproses.`, 'info');
+                if (notesInput) notesInput.value = '';
+                await loadAndRenderActuatorLogs();
+            } catch (err) {
+                alert(`Gagal mengirim perintah aktuator: ${err.message}`);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        // Stubs for legacy sanitation calls
+        async function submitSanitationLog() {
+            await submitActuatorTestCommand();
+        }
+        function renderSanitationHistory() {
+            renderActuatorLogsList();
         }
     </script>
 
@@ -5027,17 +5079,17 @@
         </div>
     </div>
 
-    <!-- DETAIL & JADWAL SANITASI KANDANG MODAL -->
+    <!-- MODAL: LOG OPERASIONAL & RIWAYAT KERJA AKTUATOR KANDANG -->
     <div id="sanitation-detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-        <div class="relative w-full max-w-3xl rounded-3xl bg-white p-6 sm:p-7 shadow-2xl border border-black/[0.08] animate-fadeIn max-h-[90vh] overflow-y-auto">
+        <div class="relative w-full max-w-4xl rounded-3xl bg-white p-6 sm:p-7 shadow-2xl border border-black/[0.08] animate-fadeIn max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between pb-3 border-b border-black/[0.05]">
                 <div class="flex items-center gap-2.5">
                     <span class="flex h-9 w-9 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 text-base">
-                        <i class="fa-solid fa-broom"></i>
+                        <i class="fa-solid fa-bolt-lightning"></i>
                     </span>
                     <div>
-                        <h3 class="font-bold text-base text-zinc-900">Detail Sanitasi &amp; Penjadwalan Pembersihan</h3>
-                        <p class="text-xs text-zinc-400">Kandang Blok A (DEV_002) · Pemantauan amonia dan pencatatan riwayat</p>
+                        <h3 class="font-bold text-base text-zinc-900">Riwayat Log Operasional Aktuator Kandang</h3>
+                        <p class="text-xs text-zinc-400">Node ESP32 Kandang (DEV_002) · Audit trail status relay Kipas Exhaust &amp; Lampu LED Sirkadian</p>
                     </div>
                 </div>
                 <button type="button" onclick="closeSanitationModal()" class="flex h-7 w-7 items-center justify-center rounded-full hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 transition cursor-pointer">
@@ -5045,83 +5097,90 @@
                 </button>
             </div>
 
-            <!-- Environmental Condition Summary Banner -->
+            <!-- Hardware Actuator Live Status Summary Banner -->
             <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div class="p-3 rounded-2xl bg-[#F8F7F3] border border-black/[0.04]">
-                    <span class="block text-[10px] uppercase font-bold text-zinc-400">Kadar Amonia (NH₃)</span>
-                    <p id="modal-san-nh3" class="text-base font-bold text-zinc-900 font-mono mt-0.5">--</p>
-                    <span class="text-[10px] text-zinc-500">Ambang batas aman &lt; 18 ppm</span>
+                <div class="p-3.5 rounded-2xl bg-[#F8F7F3] border border-black/[0.04]">
+                    <div class="flex items-center justify-between">
+                        <span class="block text-[10px] uppercase font-bold text-zinc-400">Relay 1: Kipas Exhaust</span>
+                        <i class="fa-solid fa-fan text-xs text-emerald-600"></i>
+                    </div>
+                    <p id="modal-act-fan-status" class="text-base font-bold text-zinc-900 mt-1">Standby (0 RPM)</p>
+                    <span id="modal-act-fan-histeresis" class="text-[10px] text-zinc-500 font-mono">Histeresis: 30.5°C / 28.5°C</span>
                 </div>
-                <div class="p-3 rounded-2xl bg-[#F8F7F3] border border-black/[0.04]">
-                    <span class="block text-[10px] uppercase font-bold text-zinc-400">Kelembapan Lantai (RH)</span>
-                    <p id="modal-san-hum" class="text-base font-bold text-zinc-900 font-mono mt-0.5">--</p>
-                    <span class="text-[10px] text-zinc-500">Rentang ideal: 55% - 75%</span>
+                <div class="p-3.5 rounded-2xl bg-[#F8F7F3] border border-black/[0.04]">
+                    <div class="flex items-center justify-between">
+                        <span class="block text-[10px] uppercase font-bold text-zinc-400">Relay 2: Lampu Sirkadian</span>
+                        <i class="fa-regular fa-lightbulb text-xs text-amber-500"></i>
+                    </div>
+                    <p id="modal-act-led-status" class="text-base font-bold text-zinc-900 mt-1">Padam / Standby</p>
+                    <span id="modal-act-led-schedule" class="text-[10px] text-zinc-500 font-mono">Jadwal: 18:00 - 06:00 (24 Jam)</span>
                 </div>
-                <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/50">
-                    <span class="block text-[10px] uppercase font-bold text-emerald-800">Diagnosis AI Sanitasi</span>
-                    <p id="modal-san-diag" class="text-xs text-emerald-900 font-medium mt-0.5 leading-snug">Memuat status...</p>
+                <div class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/50">
+                    <div class="flex items-center justify-between">
+                        <span class="block text-[10px] uppercase font-bold text-emerald-800">Konektivitas Dual Relay</span>
+                        <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    </div>
+                    <p id="modal-act-esp-status" class="text-base font-bold text-emerald-950 mt-1">ESP32 ONLINE</p>
+                    <span id="modal-act-log-summary" class="text-[10px] text-emerald-800 font-medium">Audit Trail Tersimpan di SQLite DB</span>
                 </div>
             </div>
 
             <div class="mt-5 grid grid-cols-1 lg:grid-cols-5 gap-6">
-                <!-- Form Pencatatan Pembersihan Baru (2 Kolom) -->
+                <!-- Form Eksekusi / Uji Coba Manual Aktuator (2 Kolom) -->
                 <div class="lg:col-span-2 space-y-3 text-xs">
                     <h4 class="font-bold text-zinc-900 text-xs flex items-center gap-1.5 pb-1 border-b border-black/[0.04]">
-                        <i class="fa-solid fa-pen-to-square text-emerald-600"></i>
-                        <span>Form Catat / Jadwal Baru</span>
+                        <i class="fa-solid fa-sliders text-emerald-600"></i>
+                        <span>Kontrol Cepat &amp; Uji Coba Aktuator</span>
                     </h4>
 
                     <div>
-                        <label class="block font-semibold text-zinc-700 mb-1">Jenis Tindakan Pembersihan</label>
-                        <select id="sanitation-type" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none bg-white">
-                            <option value="Sanitasi & Semprot Disinfektan">Sanitasi &amp; Semprot Disinfektan</option>
-                            <option value="Pembersihan Lantai & Alas Kotoran">Pembersihan Lantai &amp; Alas Kotoran</option>
-                            <option value="Pencucian Saluran Minum & Palung">Pencucian Saluran Minum &amp; Palung</option>
-                            <option value="Ventilasi & Pengeringan Kandang">Ventilasi &amp; Pengeringan Kandang</option>
+                        <label class="block font-semibold text-zinc-700 mb-1">Pilih Aktuator Hardware</label>
+                        <select id="act-test-device" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none bg-white">
+                            <option value="fan">Relay 1: Kipas Exhaust (5V)</option>
+                            <option value="led">Relay 2: Lampu LED Sirkadian 4000K</option>
                         </select>
                     </div>
 
                     <div>
-                        <label class="block font-semibold text-zinc-700 mb-1">Waktu Pelaksanaan</label>
-                        <input type="datetime-local" id="sanitation-date" class="w-full rounded-xl border border-zinc-200 px-3 py-2 font-mono text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none">
-                    </div>
-
-                    <div>
-                        <label class="block font-semibold text-zinc-700 mb-1">Nama Petugas / Operator</label>
-                        <input type="text" id="sanitation-operator" value="Budi / Tim Kandang A" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none" placeholder="Nama petugas pelaksana">
-                    </div>
-
-                    <div>
-                        <label class="block font-semibold text-zinc-700 mb-1">Status Tindakan</label>
-                        <select id="sanitation-status" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none bg-white">
-                            <option value="SELESAI">SELESAI (Sudah Dikerjakan)</option>
-                            <option value="TERJADWAL">TERJADWAL (Akan Datang)</option>
+                        <label class="block font-semibold text-zinc-700 mb-1">Aksi Perintah Relay</label>
+                        <select id="act-test-action" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none bg-white">
+                            <option value="ON">Nyalakan Aktuator (Paksa ON Manual)</option>
+                            <option value="OFF">Matikan Aktuator (Paksa OFF Manual)</option>
+                            <option value="AUTO">Kembali ke Mode Otomatis (Reset AUTO)</option>
                         </select>
                     </div>
 
                     <div>
-                        <label class="block font-semibold text-zinc-700 mb-1">Catatan Lapangan (Opsional)</label>
-                        <textarea id="sanitation-notes" rows="2" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none" placeholder="Kondisi kotoran, alas diganti, dsb..."></textarea>
+                        <label class="block font-semibold text-zinc-700 mb-1">Keterangan / Alasan Uji Coba (Opsional)</label>
+                        <input type="text" id="act-test-notes" class="w-full rounded-xl border border-zinc-200 px-3 py-2 text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none" placeholder="Contoh: Pengujian histeresis pendinginan lab">
                     </div>
 
-                    <button type="button" id="btn-submit-sanitation" onclick="submitSanitationLog()" class="w-full rounded-full bg-[#18191D] hover:bg-zinc-800 text-white py-2.5 font-bold transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5 mt-2">
-                        <i class="fa-solid fa-floppy-disk text-xs text-emerald-400"></i>
-                        <span>Simpan Catatan Sanitasi</span>
+                    <button type="button" id="btn-submit-act-log" onclick="submitActuatorTestCommand()" class="w-full rounded-full bg-[#18191D] hover:bg-zinc-800 text-white py-2.5 font-bold transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5 mt-2">
+                        <i class="fa-solid fa-paper-plane text-xs text-emerald-400"></i>
+                        <span>Kirim Perintah &amp; Catat Log</span>
                     </button>
+                    <p class="text-[10px] text-zinc-400 text-center mt-1">Perintah langsung dikirim ke node ESP32 dan dicatat ke log riwayat.</p>
                 </div>
 
-                <!-- Tabel Riwayat Log Sanitasi (3 Kolom) -->
+                <!-- Tabel Riwayat Log Aktuator (3 Kolom) -->
                 <div class="lg:col-span-3 space-y-2.5">
                     <div class="flex items-center justify-between pb-1 border-b border-black/[0.04]">
-                        <h4 class="font-bold text-zinc-900 text-xs flex items-center gap-1.5">
-                            <i class="fa-solid fa-clock-rotate-left text-zinc-500"></i>
-                            <span>Riwayat Log Pembersihan Kandang</span>
-                        </h4>
-                        <span class="text-[10px] text-zinc-400 font-mono">Tersimpan di SQLite DB</span>
+                        <div class="flex items-center gap-2">
+                            <h4 class="font-bold text-zinc-900 text-xs flex items-center gap-1.5">
+                                <i class="fa-solid fa-clock-rotate-left text-zinc-500"></i>
+                                <span>Riwayat Eksekusi Relay</span>
+                            </h4>
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="filterActuatorLogs('all')" class="act-filter-btn px-2 py-0.5 rounded text-[10px] font-bold bg-zinc-900 text-white cursor-pointer" data-filter="all">Semua</button>
+                                <button type="button" onclick="filterActuatorLogs('fan')" class="act-filter-btn px-2 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 hover:bg-zinc-200 text-zinc-600 cursor-pointer" data-filter="fan">Kipas</button>
+                                <button type="button" onclick="filterActuatorLogs('led')" class="act-filter-btn px-2 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 hover:bg-zinc-200 text-zinc-600 cursor-pointer" data-filter="led">Lampu</button>
+                            </div>
+                        </div>
+                        <span class="text-[10px] text-zinc-400 font-mono">SQLite DB</span>
                     </div>
 
-                    <div id="sanitation-history-list" class="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-                        <!-- Loaded dynamically -->
+                    <div id="actuator-history-list" class="space-y-2 max-h-[360px] overflow-y-auto pr-1">
+                        <!-- Loaded dynamically from API -->
                     </div>
                 </div>
             </div>

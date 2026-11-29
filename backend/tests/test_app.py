@@ -720,6 +720,31 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(san_get.get_json()["total"], 1)
         self.assertEqual(san_get.get_json()["items"][0]["operator_name"], "Budi Santoso")
 
+        # 5. Test Actuator Operational Logs & Audit Trail (Option A)
+        log_create = self.client.post(
+            "/api/v1/kandang/actuator/logs",
+            json={
+                "actuator": "fan",
+                "action": "ON",
+                "mode": "MANUAL",
+                "trigger_source": "test_operator",
+                "trigger_value": "Manual test override",
+                "message": "Pengujian manual kipas exhaust",
+            },
+        )
+        self.assertEqual(log_create.status_code, 201)
+        self.assertEqual(log_create.get_json()["status"], "success")
+
+        logs_get = self.client.get("/api/v1/kandang/actuator/logs")
+        self.assertEqual(logs_get.status_code, 200)
+        self.assertGreaterEqual(logs_get.get_json()["total"], 1)
+        self.assertIn("summary", logs_get.get_json())
+
+        logs_filter_fan = self.client.get("/api/v1/kandang/actuator/logs?actuator=fan")
+        self.assertEqual(logs_filter_fan.status_code, 200)
+        self.assertGreaterEqual(logs_filter_fan.get_json()["total"], 1)
+        self.assertEqual(logs_filter_fan.get_json()["logs"][0]["actuator"], "fan")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -102,6 +102,9 @@ def create_app(test_config=None):
     app.extensions["group2_model"] = None
     app.register_blueprint(moo_nitoring_bp)
 
+    with app.app_context():
+        db.create_all()
+
     @app.errorhandler(ValidationError)
     def handle_validation_error(error):
         return jsonify({"error": {"code": "VALIDATION_ERROR", "message": str(error)}}), 400
