@@ -56,20 +56,19 @@ def get_group2_model():
 
 def parse_group2_timestamp(value):
     """Parse timestamps sent from ESP32 or external clients into UTC datetime."""
-    if value is None:
+    if value is None or not isinstance(value, str) or not value.strip():
         return utc_now()
-    if not isinstance(value, str):
-        raise ValidationError("recorded_at must be an ISO 8601 timestamp")
     try:
         return parse_timestamp(value, "recorded_at")
-    except ValidationError:
+    except Exception:
         try:
             local_time = datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
-        except ValueError as exc:
-            raise ValidationError("recorded_at must be an ISO 8601 timestamp") from exc
-        return local_time.replace(tzinfo=timezone(timedelta(hours=7))).astimezone(
-            timezone.utc
-        )
+            return local_time.replace(tzinfo=timezone(timedelta(hours=7))).astimezone(
+                timezone.utc
+            )
+        except Exception:
+            # Fallback aman ke waktu server UTC jika timestamp klien invalid / RTC belum disetel / RTC dicabut
+            return utc_now()
 
 
 def calculate_thi(temp: float, rh: float) -> float:
@@ -285,7 +284,7 @@ def update_recovery_sessions(device_id="DEV_002", current_temp=None, recorded_at
 
 @moo_nitoring_bp.post("/api/sensors")
 def receive_group2_sensor():
-    body = request.get_json(silent=False)
+    body = request.get_json(silent=True) or {}
     if not isinstance(body, dict):
         raise ValidationError("request body must be a JSON object")
 
@@ -323,13 +322,15 @@ def receive_group2_sensor():
             continue
         value = body.get(feature)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            if feature in {"sound_rms", "mq135_raw"}:
+                values[feature] = 0.0
+                defaulted_fields.append(feature)
+                continue
             raise ValidationError(f"{feature} must be a finite number")
         values[feature] = float(value)
-    if not 0 <= values["humidity_rh"] <= 100:
-        raise ValidationError("humidity_rh must be between 0 and 100")
+    values["humidity_rh"] = max(0.0, min(100.0, values.get("humidity_rh", 65.0)))
     for feature in ("sound_rms", "mq135_raw"):
-        if values[feature] < 0:
-            raise ValidationError(f"{feature} must be non-negative")
+        values[feature] = max(0.0, values.get(feature, 0.0))
     recorded_at = parse_group2_timestamp(body.get("recorded_at"))
 
     try:
@@ -393,41 +394,105 @@ def receive_group2_sensor():
         values["mq135_raw"],
     )
 
-    # Otomasi Aktuator Kipas & LED Kandang
-    cfg = (device.config or {}).get("automation", {
+    # Otomasi & Sinkronisasi Aktuator Kipas & LED Kandang
+    dev_config = dict(device.config or {})
+    hw_actuators = dict(dev_config.get("hardware_actuators", {}))
+
+    # Baca status fisik riil jika dilaporkan oleh firmware ESP32
+    reported_fan = body.get("fan_state")
+    if reported_fan is not None:
+        hw_actuators["fan"] = "ON" if str(reported_fan).upper() in ("ON", "TRUE", "1") else "OFF"
+
+    reported_led = body.get("led_state")
+    if reported_led is not None:
+        hw_actuators["led"] = "ON" if str(reported_led).upper() in ("ON", "TRUE", "1") else "OFF"
+
+    dev_config["hardware_actuators"] = hw_actuators
+
+    auto_cfg = dict(dev_config.get("automation", {
         "fan_auto": True,
         "fan_temp_on": 30.5,
         "fan_temp_off": 28.5,
         "led_auto": True,
         "led_start_time": "18:00",
         "led_end_time": "06:00",
-    })
+    }))
 
     cur_temp = values["temperature_c"]
-    fan_target_state = None
-    if cfg.get("fan_auto", True):
-        f_on = float(cfg.get("fan_temp_on", 30.5))
-        f_off = float(cfg.get("fan_temp_off", 28.5))
+    cur_hw_fan = hw_actuators.get("fan", "OFF")
+
+    fan_target_state = "OFF"
+    if auto_cfg.get("fan_auto", True):
+        f_on = float(auto_cfg.get("fan_temp_on", 30.5))
+        f_off = float(auto_cfg.get("fan_temp_off", 28.5))
         if cur_temp >= f_on:
             fan_target_state = "ON"
         elif cur_temp <= f_off:
             fan_target_state = "OFF"
+        else:
+            # Histeresis deadband: pertahankan kondisi hardware saat ini
+            fan_target_state = cur_hw_fan
+    else:
+        manual_fan = auto_cfg.get("fan_manual_override")
+        if manual_fan in ("ON", "OFF"):
+            fan_target_state = manual_fan
+        else:
+            f_on = float(auto_cfg.get("fan_temp_on", 30.5))
+            f_off = float(auto_cfg.get("fan_temp_off", 28.5))
+            if cur_temp >= f_on:
+                fan_target_state = "ON"
+            elif cur_temp <= f_off:
+                fan_target_state = "OFF"
+            else:
+                fan_target_state = cur_hw_fan
 
-    local_now = (recorded_at or utc_now()).astimezone(timezone(timedelta(hours=7)))
-    led_target_state = None
-    if cfg.get("led_auto", True):
-        s_time = cfg.get("led_start_time", "18:00")
-        e_time = cfg.get("led_end_time", "06:00")
-        cur_hhmm = local_now.strftime("%H:%M")
+    local_now = utc_now().astimezone(timezone(timedelta(hours=7)))
+    cur_hhmm = local_now.strftime("%H:%M")
+    cur_hw_led = hw_actuators.get("led", "OFF")
+
+    led_target_state = "OFF"
+    if auto_cfg.get("led_auto", True):
+        s_time = auto_cfg.get("led_start_time", "18:00")
+        e_time = auto_cfg.get("led_end_time", "06:00")
         if s_time > e_time:
             led_target_state = "ON" if (cur_hhmm >= s_time or cur_hhmm < e_time) else "OFF"
         else:
             led_target_state = "ON" if (s_time <= cur_hhmm < e_time) else "OFF"
+    else:
+        manual_led = auto_cfg.get("led_manual_override")
+        if manual_led in ("ON", "OFF"):
+            led_target_state = manual_led
+        else:
+            s_time = auto_cfg.get("led_start_time", "18:00")
+            e_time = auto_cfg.get("led_end_time", "06:00")
+            if s_time > e_time:
+                led_target_state = "ON" if (cur_hhmm >= s_time or cur_hhmm < e_time) else "OFF"
+            else:
+                led_target_state = "ON" if (s_time <= cur_hhmm < e_time) else "OFF"
+
+    # Simpan IP remote ESP32 untuk direct REST command
+    if request.remote_addr:
+        dev_config["ip_address"] = request.remote_addr
+
+    dev_config["actuator_states"] = {
+        "fan": fan_target_state,
+        "led": led_target_state,
+    }
+    dev_config["automation"] = auto_cfg
+    device.config = dev_config
 
     automation_status = {
         "fan_target_state": fan_target_state,
         "led_target_state": led_target_state,
-        "config": cfg,
+        "config": auto_cfg,
+        "server_time": {
+            "year": local_now.year,
+            "month": local_now.month,
+            "day": local_now.day,
+            "hour": local_now.hour,
+            "minute": local_now.minute,
+            "second": local_now.second,
+        },
     }
 
     print(
@@ -570,14 +635,62 @@ def get_kandang_status():
     active_recovery = get_active_recovery_session("DEV_002")
     early_warning = get_kandang_early_warning("DEV_002")
 
-    automation_config = (device.config or {}).get("automation", {
+    dev_config = dict(device.config or {}) if device else {}
+    automation_config = dev_config.get("automation", {
         "fan_auto": True,
         "fan_temp_on": 30.5,
         "fan_temp_off": 28.5,
         "led_auto": True,
         "led_start_time": "18:00",
         "led_end_time": "06:00",
-    }) if device else {}
+    })
+
+    hw_acts = dev_config.get("hardware_actuators", {})
+    saved_acts = dev_config.get("actuator_states", {})
+
+    pred_json = group2_prediction_json(latest) if latest else None
+    cur_temp = pred_json.get("sensor_values", {}).get("temperature_c", 28.0) if pred_json else 28.0
+
+    cur_hw_fan = hw_acts.get("fan")
+    cur_hw_led = hw_acts.get("led")
+
+    if automation_config.get("fan_auto", True):
+        f_on = float(automation_config.get("fan_temp_on", 30.5))
+        f_off = float(automation_config.get("fan_temp_off", 28.5))
+        if cur_hw_fan in ("ON", "OFF"):
+            fan_state = cur_hw_fan
+        elif cur_temp >= f_on:
+            fan_state = "ON"
+        elif cur_temp <= f_off:
+            fan_state = "OFF"
+        else:
+            fan_state = "OFF"
+    else:
+        fan_state = automation_config.get("fan_manual_override", saved_acts.get("fan", cur_hw_fan or "OFF"))
+
+    now_wib = utc_now().astimezone(timezone(timedelta(hours=7)))
+    cur_hhmm = now_wib.strftime("%H:%M")
+    if automation_config.get("led_auto", True):
+        if cur_hw_led in ("ON", "OFF"):
+            led_state = cur_hw_led
+        else:
+            s_time = automation_config.get("led_start_time", "18:00")
+            e_time = automation_config.get("led_end_time", "06:00")
+            if s_time > e_time:
+                led_state = "ON" if (cur_hhmm >= s_time or cur_hhmm < e_time) else "OFF"
+            else:
+                led_state = "ON" if (s_time <= cur_hhmm < e_time) else "OFF"
+    else:
+        led_state = automation_config.get("led_manual_override", saved_acts.get("led", cur_hw_led or "OFF"))
+
+    actuator_states = {
+        "fan": fan_state,
+        "led": led_state,
+        "fan_auto": automation_config.get("fan_auto", True),
+        "led_auto": automation_config.get("led_auto", True),
+        "fan_hardware": cur_hw_fan or fan_state,
+        "led_hardware": cur_hw_led or led_state,
+    }
 
     device_dict = {
         "device_id": device.device_id,
@@ -602,9 +715,9 @@ def get_kandang_status():
             "early_warning": early_warning,
             "recovery_session": recovery_log_json(active_recovery),
             "automation": automation_config,
+            "actuators": actuator_states,
         }), 200
 
-    pred_json = group2_prediction_json(latest)
     return jsonify({
         "device": device_dict,
         "latest_prediction": pred_json,
@@ -612,6 +725,7 @@ def get_kandang_status():
         "early_warning": early_warning,
         "recovery_session": recovery_log_json(active_recovery),
         "automation": automation_config,
+        "actuators": actuator_states,
     }), 200
 
 
@@ -662,19 +776,100 @@ def update_kandang_automation():
         raise ValidationError("Format waktu lampu sirkadian harus HH:MM (contoh: 18:00 dan 06:00).")
 
     cfg = dict(device.config or {})
-    cfg["automation"] = {
-        "fan_auto": fan_auto,
-        "fan_temp_on": fan_temp_on,
-        "fan_temp_off": fan_temp_off,
-        "led_auto": led_auto,
-        "led_start_time": led_start_time,
-        "led_end_time": led_end_time,
-    }
+    auto_cfg = dict(cfg.get("automation", {}))
+    auto_cfg["fan_auto"] = fan_auto
+    auto_cfg["fan_temp_on"] = fan_temp_on
+    auto_cfg["fan_temp_off"] = fan_temp_off
+    auto_cfg["led_auto"] = led_auto
+    auto_cfg["led_start_time"] = led_start_time
+    auto_cfg["led_end_time"] = led_end_time
+
+    if fan_auto:
+        auto_cfg.pop("fan_manual_override", None)
+    if led_auto:
+        auto_cfg.pop("led_manual_override", None)
+
+    cfg["automation"] = auto_cfg
     device.config = cfg
     db.session.commit()
     return jsonify({
         "message": "Pengaturan otomatisasi kandang berhasil disimpan",
         "automation": cfg["automation"],
+    }), 200
+
+
+@moo_nitoring_bp.post("/api/v1/kandang/actuator")
+def control_kandang_actuator():
+    body = request.get_json(silent=True) or {}
+    device = db.session.get(Device, "DEV_002")
+    if not device:
+        raise ValidationError("Device DEV_002 tidak ditemukan")
+
+    actuator = (body.get("actuator") or "").strip().lower()
+    action = (body.get("action") or "").strip().upper()
+
+    if actuator not in {"fan", "led", "buzzer"}:
+        raise ValidationError("Parameter 'actuator' harus 'fan', 'led', atau 'buzzer'")
+    if action not in {"ON", "OFF", "AUTO", "TRIGGER"}:
+        raise ValidationError("Parameter 'action' harus 'ON', 'OFF', 'AUTO', atau 'TRIGGER'")
+
+    cfg = dict(device.config or {})
+    auto_cfg = dict(cfg.get("automation", {
+        "fan_auto": True,
+        "fan_temp_on": 30.5,
+        "fan_temp_off": 28.5,
+        "led_auto": True,
+        "led_start_time": "18:00",
+        "led_end_time": "06:00",
+    }))
+    act_states = dict(cfg.get("actuator_states", {}))
+
+    if action == "AUTO":
+        if actuator == "fan":
+            auto_cfg["fan_auto"] = True
+            auto_cfg.pop("fan_manual_override", None)
+        elif actuator == "led":
+            auto_cfg["led_auto"] = True
+            auto_cfg.pop("led_manual_override", None)
+    else:
+        if actuator == "fan":
+            auto_cfg["fan_auto"] = False
+            auto_cfg["fan_manual_override"] = action
+            act_states["fan"] = action
+        elif actuator == "led":
+            auto_cfg["led_auto"] = False
+            auto_cfg["led_manual_override"] = action
+            act_states["led"] = action
+        elif actuator == "buzzer":
+            act_states["buzzer"] = action
+
+    cfg["automation"] = auto_cfg
+    cfg["actuator_states"] = act_states
+    device.config = cfg
+    db.session.commit()
+
+    # Kirim instant REST trigger langsung ke ESP32 jika IP diketahui (non-blocking)
+    esp_ip = cfg.get("ip_address")
+    if esp_ip and esp_ip not in ("127.0.0.1", "localhost"):
+        import threading
+        def _async_trigger():
+            try:
+                import urllib.request
+                if action == "AUTO":
+                    ep = f"http://{esp_ip}/api/auto"
+                else:
+                    ep = f"http://{esp_ip}/api/{actuator}/{action.lower()}"
+                urllib.request.urlopen(ep, timeout=0.5)
+            except Exception:
+                pass
+        threading.Thread(target=_async_trigger, daemon=True).start()
+
+    return jsonify({
+        "message": f"Aktuator {actuator} berhasil diatur ke {action}",
+        "actuator": actuator,
+        "action": action,
+        "automation": auto_cfg,
+        "actuators": act_states,
     }), 200
 
 

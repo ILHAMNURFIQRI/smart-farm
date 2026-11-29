@@ -197,6 +197,13 @@
             });
         }
 
+        async controlKandangActuator(actuator, action) {
+            return await this.request('/api/v1/kandang/actuator', {
+                method: 'POST',
+                body: { actuator, action }
+            });
+        }
+
         async getKandangSanitation() {
             return await this.request('/api/v1/kandang/sanitation');
         }

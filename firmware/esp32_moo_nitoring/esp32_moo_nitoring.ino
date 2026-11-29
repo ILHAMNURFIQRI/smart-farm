@@ -39,20 +39,21 @@
 #include <driver/i2s.h>
 #endif
 #include <HTTPClient.h>
+#include <WebServer.h>
 
 // ==================== CONFIGURATION ====================
 // Wi-Fi Credentials
-const char* WIFI_SSID     = "Kost Dago";
-const char* WIFI_PASSWORD = "44343329";
+const char* WIFI_SSID     = "lukitafalensiamarjan";
+const char* WIFI_PASSWORD = "siganteng";
 
 // MQTT Broker
-const char* MQTT_BROKER   = "192.168.1.100"; // Ganti dengan IP host/broker
+const char* MQTT_BROKER   = "172.20.10.3"; // Ganti dengan IP host/broker
 const int   MQTT_PORT     = 1883;
 const char* MQTT_USER     = "";
 const char* MQTT_PASS     = "";
 
 // Backend HTTP URL (Fallback & ML Ingestion)
-const char* BACKEND_HTTP_URL = "http://192.168.100.13:5000/api/sensors";
+const char* BACKEND_HTTP_URL = "http://172.20.10.3:5000/api/sensors";
 
 // Farm & Device Metadata (Envelope 1.0.0)
 const char* SCHEMA_VERSION = "1.0.0";
@@ -74,17 +75,26 @@ const char* TOPIC_ACK       = "sf-kandang-sapih/farm/FARM_001/barn/BARN_001/zone
 #define PIN_RELAY_LED 27
 #define PIN_BUZZER    14
 
-// I2S INMP441 Microphone Pins
+// I2S INMP441 Microphone Pins (Sesuai wiring teruji pengguna: SCK=32, WS=25, SD=33, L/R=GND)
+#define I2S_SCK       32
 #define I2S_WS        25
-#define I2S_SD        32
-#define I2S_SCK       33
+#define I2S_SD        33
 #define I2S_PORT      I2S_NUM_0
 #define I2S_SAMPLE_RATE 16000
 #define I2S_BUFFER_LEN  512
 
-// Relay Active State (Common Active LOW relay modules)
-#define RELAY_ON      LOW
-#define RELAY_OFF     HIGH
+// Relay Active State:
+// - Modul Relay umum (Optocoupler 5V): Active LOW (LOW = ON / Klik, HIGH = OFF)
+// - Jika menggunakan LED biasa langsung ke GPIO (Anoda di GPIO 27, Katoda di GND) atau modul relay Active HIGH, set RELAY_ACTIVE_LOW ke 0
+#define RELAY_ACTIVE_LOW 1
+
+#if RELAY_ACTIVE_LOW
+  #define RELAY_ON      LOW
+  #define RELAY_OFF     HIGH
+#else
+  #define RELAY_ON      HIGH
+  #define RELAY_OFF     LOW
+#endif
 
 // Hysteresis Thresholds (Dynamic & can be updated from Web Automation Config)
 float tempFanOn   = 30.5f;
@@ -97,6 +107,7 @@ DHT dht(PIN_DHT22, DHT22);
 RTC_DS3231 rtc;
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
+WebServer localServer(80); // Direct Local REST API Server
 
 // Actuator States
 bool fanState = false;
@@ -104,10 +115,11 @@ bool ledState = false;
 bool buzzerState = false;
 bool autoFanMode = true;
 bool autoLedMode = true;
+bool hasRtc = false;
 
 // Sampling & Telemetry Timers
 unsigned long lastTelemetryTime = 0;
-const unsigned long TELEMETRY_INTERVAL_MS = 5000; // Kirim setiap 5 detik
+const unsigned long TELEMETRY_INTERVAL_MS = 1500; // Kirim setiap 1.5 detik untuk respon saklar web super cepat
 unsigned long lastHeartbeatTime = 0;
 const unsigned long HEARTBEAT_INTERVAL_MS = 30000; // Status setiap 30 detik
 
@@ -123,7 +135,7 @@ float currentMqRaw = 450.0f;
 static i2s_chan_handle_t rx_handle = NULL;
 
 void setupI2S() {
-    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_PORT, I2S_ROLE_MASTER);
     esp_err_t err = i2s_new_channel(&chan_cfg, NULL, &rx_handle);
     if (err != ESP_OK) {
         Serial.printf("[I2S] Channel create failed: %s\n", esp_err_to_name(err));
@@ -132,7 +144,7 @@ void setupI2S() {
 
     i2s_std_config_t std_cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(I2S_SAMPLE_RATE),
-        .slot_cfg = I2S_STD_MSB_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO),
+        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO),
         .gpio_cfg = {
             .mclk = I2S_GPIO_UNUSED,
             .bclk = (gpio_num_t)I2S_SCK,
@@ -159,7 +171,7 @@ void setupI2S() {
         return;
     }
 
-    Serial.println("[I2S] INMP441 Microphone Initialized (Modern Driver v5).");
+    Serial.printf("[I2S] INMP441 Microphone Initialized on SCK:%d WS:%d SD:%d (Modern Driver v5).\n", I2S_SCK, I2S_WS, I2S_SD);
 }
 
 float readSoundRMS() {
@@ -174,16 +186,36 @@ float readSoundRMS() {
     }
 
     int sampleCount = bytesRead / sizeof(int32_t);
-    double sumSquares = 0.0;
+    int32_t minVal = 2147483647;
+    int32_t maxVal = -2147483648;
+    int64_t sumSquares = 0;
 
     for (int i = 0; i < sampleCount; i++) {
+        // INMP441 mengirim data 24-bit dalam frame 32-bit; geser 8-bit ke kanan
         int32_t sample = samples[i] >> 8;
-        double normalized = (double)sample / 8388608.0; // 2^23
-        sumSquares += (normalized * normalized);
+        if (sample < minVal) minVal = sample;
+        if (sample > maxVal) maxVal = sample;
+        int64_t sq = (int64_t)sample * (int64_t)sample;
+        sumSquares += sq;
     }
 
-    float rms = sqrt(sumSquares / sampleCount);
-    return rms;
+    int32_t peakToPeak = maxVal - minVal;
+    float rawRms = sqrt((double)sumSquares / sampleCount);
+
+    // Normalisasi ke 0.0 - 1.0 (24-bit full scale adalah 8388608.0)
+    // Ambang batas: suara tenang ~0.001 - 0.005, suara bicara ~0.01 - 0.03, tepukan/teriakan keras > 0.08
+    float normalizedRms = rawRms / 8388608.0f;
+    if (normalizedRms > 1.0f) normalizedRms = 1.0f;
+
+    static unsigned long lastSoundPrint = 0;
+    if (millis() - lastSoundPrint >= 1500) {
+        lastSoundPrint = millis();
+        Serial.printf("[INMP441] Peak-to-Peak: %d | Raw RMS: %.0f | Normalized: %.4f | Status: %s\n",
+                      peakToPeak, rawRms, normalizedRms,
+                      (peakToPeak == 0) ? "NO SIGNAL (Cek Wiring)" : (peakToPeak > 150000 ? "SUARA KERAS" : "RESPON OK"));
+    }
+
+    return normalizedRms;
 }
 #else
 // Legacy Driver for ESP-IDF v4 / Arduino-ESP32 v2.x
@@ -193,7 +225,7 @@ void setupI2S() {
         .sample_rate = I2S_SAMPLE_RATE,
         .bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT,
         .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT,
-        .communication_format = i2s_comm_format_t(I2S_COMM_FORMAT_STAND_I2S),
+        .communication_format = (i2s_comm_format_t)I2S_COMM_FORMAT_STAND_I2S,
         .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
         .dma_buf_count = 4,
         .dma_buf_len = I2S_BUFFER_LEN,
@@ -222,7 +254,7 @@ void setupI2S() {
     }
 
     i2s_zero_dma_buffer(I2S_PORT);
-    Serial.println("[I2S] INMP441 Microphone Initialized (Legacy Driver v4).");
+    Serial.printf("[I2S] INMP441 Microphone Initialized on SCK:%d WS:%d SD:%d (Legacy Driver v4).\n", I2S_SCK, I2S_WS, I2S_SD);
 }
 
 float readSoundRMS() {
@@ -235,16 +267,33 @@ float readSoundRMS() {
     }
 
     int sampleCount = bytesRead / sizeof(int32_t);
-    double sumSquares = 0.0;
+    int32_t minVal = 2147483647;
+    int32_t maxVal = -2147483648;
+    int64_t sumSquares = 0;
 
     for (int i = 0; i < sampleCount; i++) {
         int32_t sample = samples[i] >> 8;
-        double normalized = (double)sample / 8388608.0;
-        sumSquares += (normalized * normalized);
+        if (sample < minVal) minVal = sample;
+        if (sample > maxVal) maxVal = sample;
+        int64_t sq = (int64_t)sample * (int64_t)sample;
+        sumSquares += sq;
     }
 
-    float rms = sqrt(sumSquares / sampleCount);
-    return rms;
+    int32_t peakToPeak = maxVal - minVal;
+    float rawRms = sqrt((double)sumSquares / sampleCount);
+
+    float normalizedRms = rawRms / 8388608.0f;
+    if (normalizedRms > 1.0f) normalizedRms = 1.0f;
+
+    static unsigned long lastSoundPrint = 0;
+    if (millis() - lastSoundPrint >= 1500) {
+        lastSoundPrint = millis();
+        Serial.printf("[INMP441] Peak-to-Peak: %d | Raw RMS: %.0f | Normalized: %.4f | Status: %s\n",
+                      peakToPeak, rawRms, normalizedRms,
+                      (peakToPeak == 0) ? "NO SIGNAL (Cek Wiring)" : (peakToPeak > 150000 ? "SUARA KERAS" : "RESPON OK"));
+    }
+
+    return normalizedRms;
 }
 #endif
 
@@ -269,30 +318,33 @@ String generateUUID() {
     return String(uuid);
 }
 
-// Get ISO8601 Timestamp from DS3231 RTC (WIB / UTC+7)
+// Get ISO8601 Timestamp from DS3231 RTC jika terpasang (WIB / UTC+7)
 String getISO8601Timestamp() {
-    if (rtc.lostPower()) {
-        rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
+    if (hasRtc) {
+        DateTime now = rtc.now();
+        if (now.year() >= 2024 && now.year() <= 2035 && now.month() >= 1 && now.month() <= 12 && now.day() >= 1 && now.day() <= 31) {
+            char buffer[32];
+            snprintf(buffer, sizeof(buffer), "%04d-%02d-%02dT%02d:%02d:%02d+07:00",
+                     now.year(), now.month(), now.day(),
+                     now.hour(), now.minute(), now.second());
+            return String(buffer);
+        }
     }
-    DateTime now = rtc.now();
-    char buffer[32];
-    snprintf(buffer, sizeof(buffer), "%04d-%02d-%02dT%02d:%02d:%02d+07:00",
-             now.year(), now.month(), now.day(),
-             now.hour(), now.minute(), now.second());
-    return String(buffer);
+    // Jika tanpa RTC fisik atau waktu RTC tidak valid, kembalikan string kosong agar server otomatis memakai jam server
+    return "";
 }
 
-// ==================== ACTUATOR CONTROL ====================
+// ==================== ACTUATOR CONTROL & SERIAL COMMANDS ====================
 void setFan(bool on) {
     fanState = on;
     digitalWrite(PIN_RELAY_FAN, on ? RELAY_ON : RELAY_OFF);
-    Serial.printf("[ACTUATOR] Exhaust Fan: %s\n", on ? "ON" : "OFF");
+    Serial.printf("[ACTUATOR] Exhaust Fan: %s (GPIO %d = %d)\n", on ? "ON" : "OFF", PIN_RELAY_FAN, on ? RELAY_ON : RELAY_OFF);
 }
 
 void setLED(bool on) {
     ledState = on;
     digitalWrite(PIN_RELAY_LED, on ? RELAY_ON : RELAY_OFF);
-    Serial.printf("[ACTUATOR] Circadian LED: %s\n", on ? "ON" : "OFF");
+    Serial.printf("[ACTUATOR] Circadian LED: %s (GPIO %d = %d)\n", on ? "ON" : "OFF", PIN_RELAY_LED, on ? RELAY_ON : RELAY_OFF);
 }
 
 void setBuzzer(bool on) {
@@ -301,9 +353,72 @@ void setBuzzer(bool on) {
     Serial.printf("[ACTUATOR] Buzzer Alert: %s\n", on ? "ALERT" : "SILENT");
 }
 
+void printSystemStatus() {
+    DateTime nowRtc = rtc.now();
+    Serial.println("\n========================================================");
+    Serial.println("         STATUS SISTEM DEV_002 (MOO-NITORING)           ");
+    Serial.println("========================================================");
+    Serial.printf("Waktu RTC DS3231 : %04d-%02d-%02d %02d:%02d:%02d WIB\n",
+                  nowRtc.year(), nowRtc.month(), nowRtc.day(),
+                  nowRtc.hour(), nowRtc.minute(), nowRtc.second());
+    Serial.printf("Suhu Udara (DHT) : %.1f C  (Batas Kipas ON: %.1f C | OFF: %.1f C)\n",
+                  currentTemperature, tempFanOn, tempFanOff);
+    Serial.printf("Kelembapan (DHT) : %.1f %%\n", currentHumidity);
+    Serial.printf("Indeks THI Sapi  : %.1f\n", currentThi);
+    Serial.printf("Sound RMS (INMP) : %.4f\n", currentSoundRms);
+    Serial.printf("Gas Raw (MQ-135) : %.0f\n", currentMqRaw);
+    Serial.printf("Relay KIPAS (26) : [%s]  Mode: [%s]  (Level Pin: %d)\n",
+                  fanState ? "ON " : "OFF", autoFanMode ? "AUTO  " : "MANUAL", digitalRead(PIN_RELAY_FAN));
+    Serial.printf("Relay LAMPU (27) : [%s]  Mode: [%s]  (Level Pin: %d)\n",
+                  ledState ? "ON " : "OFF", autoLedMode ? "AUTO  " : "MANUAL", digitalRead(PIN_RELAY_LED));
+    Serial.printf("Koneksi Wi-Fi    : [%s]  IP: %s\n",
+                  WiFi.status() == WL_CONNECTED ? "CONNECTED" : "OFFLINE  ",
+                  WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "-");
+    Serial.printf("Koneksi MQTT     : [%s]\n", mqttClient.connected() ? "CONNECTED" : "OFFLINE (HTTP Fallback)");
+    Serial.println("========================================================\n");
+}
+
+void handleSerialCommands() {
+    if (!Serial.available()) return;
+    char cmd = Serial.read();
+    if (cmd == '\r' || cmd == '\n' || cmd == ' ') return;
+
+    Serial.printf("\n[SERIAL INPUT] Perintah diterima: '%c'\n", cmd);
+    if (cmd == '1' || cmd == 'f' || cmd == 'F') {
+        autoFanMode = false;
+        setFan(!fanState);
+        Serial.printf("[MANUAL OVERRIDE] Kipas diubah ke: %s (Mode Kipas: MANUAL)\n", fanState ? "ON" : "OFF");
+    } else if (cmd == '2' || cmd == 'l' || cmd == 'L') {
+        autoLedMode = false;
+        setLED(!ledState);
+        Serial.printf("[MANUAL OVERRIDE] Lampu LED diubah ke: %s (Mode Lampu: MANUAL)\n", ledState ? "ON" : "OFF");
+    } else if (cmd == 't' || cmd == 'T') {
+        Serial.println("[TEST RELAY] Menguji kedua channel relay selama 3 detik...");
+        setFan(true);
+        setLED(true);
+        delay(3000);
+        setFan(false);
+        setLED(false);
+        Serial.println("[TEST RELAY] Pengujian selesai, kedua relay dikembalikan ke OFF.");
+    } else if (cmd == 'a' || cmd == 'A') {
+        autoFanMode = true;
+        autoLedMode = true;
+        Serial.println("[AUTO MODE] Kedua aktuator dikembalikan ke Mode Otomatis (AUTO).");
+    } else if (cmd == 's' || cmd == 'S') {
+        printSystemStatus();
+    } else {
+        Serial.println("\n[MENU BANTUAN SERIAL MONITOR]:");
+        Serial.println("  Ketik '1' atau 'f' + [Enter] -> Toggle ON/OFF Relay Kipas (GPIO 26)");
+        Serial.println("  Ketik '2' atau 'l' + [Enter] -> Toggle ON/OFF Relay Lampu (GPIO 27)");
+        Serial.println("  Ketik 't'         + [Enter] -> Jalankan Tes Relay Kipas & Lampu 3 Detik");
+        Serial.println("  Ketik 'a'         + [Enter] -> Kembalikan ke Mode Otomatis (AUTO)");
+        Serial.println("  Ketik 's'         + [Enter] -> Tampilkan Status Lengkap Sensor & Aktuator\n");
+    }
+}
+
 // ==================== LOCAL AUTOMATION (EDGE LOGIC) ====================
 void runLocalEdgeAutomation() {
-    // 1. Histeresis Suhu Kipas Exhaust
+    // 1. Histeresis Suhu Kipas Exhaust (Aktif otomatis berdasarkan pembacaan sensor DHT22)
     if (autoFanMode) {
         if (!fanState && currentTemperature >= tempFanOn) {
             Serial.printf("[AUTO] Suhu %.1fC >= %.1fC -> Menyalakan Kipas Otomatis\n", currentTemperature, tempFanOn);
@@ -314,13 +429,13 @@ void runLocalEdgeAutomation() {
         }
     }
 
-    // 2. Pencahayaan Sirkadian berbasis DS3231 RTC (18:00 - 06:00 ON)
-    if (autoLedMode) {
+    // 2. Pencahayaan Sirkadian offline berbasis DS3231 RTC (hanya jika modul RTC fisik terpasang & offline)
+    if (autoLedMode && hasRtc && WiFi.status() != WL_CONNECTED) {
         DateTime now = rtc.now();
         int hour = now.hour();
         bool shouldLightOn = (hour >= 18 || hour < 6);
         if (ledState != shouldLightOn) {
-            Serial.printf("[AUTO] Jam RTC %02d:00 -> Lampu Sirkadian %s\n", hour, shouldLightOn ? "ON" : "OFF");
+            Serial.printf("[AUTO OFFLINE] Jam RTC %02d:00 -> Lampu Sirkadian %s\n", hour, shouldLightOn ? "ON" : "OFF");
             setLED(shouldLightOn);
         }
     }
@@ -332,7 +447,6 @@ void runLocalEdgeAutomation() {
             setBuzzer(true);
         }
     } else if (buzzerState && autoFanMode) {
-        // Kembalikan ke hening jika parameter normal dan tidak dikunci manual
         setBuzzer(false);
     }
 }
@@ -473,7 +587,7 @@ void publishMqttTelemetry() {
                   currentTemperature, currentHumidity, currentThi, currentSoundRms, currentMqRaw);
 }
 
-// Fallback HTTP Post to /api/sensors
+// Fallback HTTP Post to /api/sensors (Bidirectional Telemetry & Control)
 void postHttpTelemetry() {
     if (WiFi.status() != WL_CONNECTED) return;
 
@@ -481,28 +595,57 @@ void postHttpTelemetry() {
     http.begin(BACKEND_HTTP_URL);
     http.addHeader("Content-Type", "application/json");
 
-    StaticJsonDocument<256> doc;
-    doc["recorded_at"]   = getISO8601Timestamp();
+    StaticJsonDocument<384> doc;
+    String ts = getISO8601Timestamp();
+    if (ts.length() > 0) {
+        doc["recorded_at"] = ts;
+    }
     doc["temperature_c"] = currentTemperature;
     doc["humidity_rh"]   = currentHumidity;
     doc["sound_rms"]     = currentSoundRms;
     doc["mq135_raw"]     = currentMqRaw;
+    doc["fan_state"]     = fanState ? "ON" : "OFF";
+    doc["led_state"]     = ledState ? "ON" : "OFF";
 
     String jsonStr;
     serializeJson(doc, jsonStr);
     int httpResponseCode = http.POST(jsonStr);
 
     if (httpResponseCode > 0) {
-        Serial.printf("[HTTP TELEMETRY] T:%.1fC | H:%.1f%% | THI:%.1f | Sound:%.3f | MQ:%.0f -> Response: %d\n",
-                      currentTemperature, currentHumidity, currentThi, currentSoundRms, currentMqRaw, httpResponseCode);
+        Serial.printf("[HTTP TELEMETRY] T:%.1fC | H:%.1f%% | THI:%.1f | Fan:%s | LED:%s -> Resp: %d\n",
+                      currentTemperature, currentHumidity, currentThi,
+                      fanState ? "ON" : "OFF", ledState ? "ON" : "OFF", httpResponseCode);
 
-        // Sync Automation & Directives from Backend Response
+        // Sync Automation, Directives & RTC Clock from Backend Response
         if (httpResponseCode == 200 || httpResponseCode == 201) {
             String resp = http.getString();
-            StaticJsonDocument<768> respDoc;
+            StaticJsonDocument<1024> respDoc;
             DeserializationError err = deserializeJson(respDoc, resp);
             if (!err && respDoc.containsKey("automation")) {
                 JsonObject autoObj = respDoc["automation"];
+
+                // 1. Sinkronisasi Waktu RTC DS3231 dengan Waktu Server WIB
+                if (autoObj.containsKey("server_time")) {
+                    JsonObject st = autoObj["server_time"];
+                    int sy  = st["year"] | 0;
+                    int smo = st["month"] | 0;
+                    int sd  = st["day"] | 0;
+                    int sh  = st["hour"] | 0;
+                    int smi = st["minute"] | 0;
+                    int ss  = st["second"] | 0;
+                    if (sy >= 2024) {
+                        DateTime nowRtc = rtc.now();
+                        DateTime targetServerTime(sy, smo, sd, sh, smi, ss);
+                        long diffSec = (long)nowRtc.secondstime() - (long)targetServerTime.secondstime();
+                        if (abs(diffSec) > 30) {
+                            rtc.adjust(targetServerTime);
+                            Serial.printf("[RTC SYNC] DS3231 disinkronkan ke Server: %04d-%02d-%02d %02d:%02d:%02d WIB\n",
+                                          sy, smo, sd, sh, smi, ss);
+                        }
+                    }
+                }
+
+                // 2. Sinkronisasi Ambang Batas & Mode Otomasi
                 if (autoObj.containsKey("config")) {
                     JsonObject cfg = autoObj["config"];
                     if (cfg.containsKey("fan_temp_on"))  tempFanOn  = cfg["fan_temp_on"].as<float>();
@@ -510,18 +653,28 @@ void postHttpTelemetry() {
                     if (cfg.containsKey("fan_auto"))     autoFanMode = cfg["fan_auto"].as<bool>();
                     if (cfg.containsKey("led_auto"))     autoLedMode = cfg["led_auto"].as<bool>();
                 }
+
+                // 3. Sinkronisasi Target Status Aktuator (Kipas)
                 if (autoObj.containsKey("fan_target_state")) {
                     const char* fTarget = autoObj["fan_target_state"];
                     if (fTarget != nullptr && strlen(fTarget) > 0) {
                         bool targetOn = (strcmp(fTarget, "ON") == 0);
-                        if (fanState != targetOn) setFan(targetOn);
+                        if (fanState != targetOn) {
+                            setFan(targetOn);
+                            Serial.printf("[SYNC] Kipas disinkronkan ke target: %s\n", targetOn ? "ON" : "OFF");
+                        }
                     }
                 }
+
+                // 4. Sinkronisasi Target Status Aktuator (LED Sirkadian)
                 if (autoObj.containsKey("led_target_state")) {
                     const char* lTarget = autoObj["led_target_state"];
                     if (lTarget != nullptr && strlen(lTarget) > 0) {
                         bool targetOn = (strcmp(lTarget, "ON") == 0);
-                        if (ledState != targetOn) setLED(targetOn);
+                        if (ledState != targetOn) {
+                            setLED(targetOn);
+                            Serial.printf("[SYNC] Lampu LED disinkronkan ke target: %s\n", targetOn ? "ON" : "OFF");
+                        }
                     }
                 }
             }
@@ -558,20 +711,46 @@ void publishStatus(const char* status) {
 // ==================== SETUP & LOOP ====================
 void connectWiFi() {
     Serial.printf("[WIFI] Connecting to %s", WIFI_SSID);
+    WiFi.disconnect(true);
+    delay(200);
     WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(true);
+    WiFi.setSleep(false); // Nonaktifkan power save Wi-Fi untuk latensi minimal
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
     int attempts = 0;
-    while (WiFi.status() != WL_CONNECTED && attempts < 20) {
+    while (WiFi.status() != WL_CONNECTED && attempts < 30) {
         delay(500);
         Serial.print(".");
         attempts++;
     }
 
     if (WiFi.status() == WL_CONNECTED) {
-        Serial.printf("\n[WIFI] Connected! IP: %s\n", WiFi.localIP().toString().c_str());
+        Serial.printf("\n[WIFI] Connected! IP: %s | Gateway: %s | RSSI: %d dBm\n",
+                      WiFi.localIP().toString().c_str(),
+                      WiFi.gatewayIP().toString().c_str(),
+                      WiFi.RSSI());
     } else {
-        Serial.println("\n[WIFI] Failed to connect! Continuing in offline edge mode.");
+        Serial.println("\n[WIFI] Gagal terhubung!");
+        Serial.println("[WIFI DIAGNOSTIC] Memindai jaringan Wi-Fi 2.4 GHz di sekitar...");
+        int n = WiFi.scanNetworks();
+        bool found = false;
+        if (n == 0) {
+            Serial.println("  -> Tidak ada jaringan 2.4 GHz yang ditemukan.");
+        } else {
+            Serial.printf("  -> Ditemukan %d jaringan 2.4 GHz:\n", n);
+            for (int i = 0; i < n && i < 6; ++i) {
+                Serial.printf("     [%d] %s (Ch: %d, Signal: %d dBm)\n", i+1, WiFi.SSID(i).c_str(), WiFi.channel(i), WiFi.RSSI(i));
+                if (WiFi.SSID(i) == WIFI_SSID) found = true;
+            }
+        }
+        if (!found) {
+            Serial.printf("\n>>> PERHATIAN: Jaringan '%s' TIDAK TERDETEKSI di frekuensi 2.4 GHz! <<<\n", WIFI_SSID);
+            Serial.println(">>> Jika menggunakan Hotspot HP (iPhone/Android):");
+            Serial.println(">>> Buka Pengaturan -> Hotspot Pribadi -> AKTIFKAN 'Maksimalkan Kompatibilitas' (2.4 GHz)!");
+            Serial.println(">>> (Tanpa fitur ini, HP memancarkan frekuensi 5 GHz yang tidak didukung perangkat ESP32)\n");
+        }
+        Serial.println("[WIFI] Melanjutkan dalam offline edge mode (Auto reconnect aktif di background).");
     }
 }
 
@@ -609,81 +788,180 @@ void reconnectMqtt() {
 void setup() {
     Serial.begin(115200);
     delay(1000);
-    Serial.println("\n=== MOO-NITORING KANDANG SAPI - DEV_002 FIRMWARE ===");
+    Serial.println("\n========================================================");
+    Serial.println("   MOO-NITORING KANDANG SAPI - DEV_002 ESP32 FIRMWARE   ");
+    Serial.println("========================================================");
 
-    // Pin Modes
+    // 1. Inisialisasi I2C & RTC DS3231 (Deteksi Otomatis: Ada RTC atau Tanpa RTC)
+    Wire.begin(21, 22);
+    if (!rtc.begin()) {
+        hasRtc = false;
+        Serial.println("[RTC] Modul DS3231 TIDAK TERPASANG (Mode Tanpa RTC Aktif). Jam & jadwal dikelola otomatis oleh Server.");
+    } else {
+        DateTime testNow = rtc.now();
+        if (testNow.year() >= 2024 && testNow.year() <= 2035 && testNow.month() >= 1 && testNow.month() <= 12) {
+            hasRtc = true;
+            Serial.println("[RTC] DS3231 Initialized successfully (Hardware RTC Aktif).");
+        } else {
+            rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
+            hasRtc = true;
+            Serial.println("[RTC] Waktu RTC disetel ke waktu compile firmware.");
+        }
+    }
+
+    // 2. Inisialisasi DHT22 (Suhu & Kelembapan)
+    dht.begin();
+    Serial.println("[DHT22] Initialized on GPIO 4.");
+
+    // 3. Inisialisasi I2S Microphone INMP441 (Port I2S_NUM_1)
+    setupI2S();
+
+    // 4. Inisialisasi Pin Output Aktuator Relay & Buzzer
+    // Diletakkan SETELAH inisialisasi I2S agar GPIO 26 bebas dari multiplexer DAC
     pinMode(PIN_RELAY_FAN, OUTPUT);
     pinMode(PIN_RELAY_LED, OUTPUT);
     pinMode(PIN_BUZZER, OUTPUT);
 
-    // Initial Actuator State (Off)
+    // 5. Diagnostic Self-Test (Nyalakan Kipas Ch 1 & Lampu Ch 2 selama 2 Detik)
+    Serial.println("\n[STARTUP TEST] Menguji Relay Kipas (Ch 1 / GPIO 26) & LED (Ch 2 / GPIO 27)...");
+    digitalWrite(PIN_RELAY_FAN, RELAY_ON);
+    digitalWrite(PIN_RELAY_LED, RELAY_ON);
+    digitalWrite(PIN_BUZZER, LOW);
+    fanState = true;
+    ledState = true;
+    Serial.println("[STARTUP TEST] >>> KEDUA CHANNEL RELAY MENYALA SELAMA 2 DETIK <<<");
+    delay(2000);
     digitalWrite(PIN_RELAY_FAN, RELAY_OFF);
     digitalWrite(PIN_RELAY_LED, RELAY_OFF);
-    digitalWrite(PIN_BUZZER, LOW);
+    fanState = false;
+    ledState = false;
+    Serial.println("[STARTUP TEST] Selesai. Kedua relay dimatikan (Standby).\n");
 
-    // Initialize I2C and RTC DS3231
-    Wire.begin(21, 22);
-    if (!rtc.begin()) {
-        Serial.println("[RTC] Could not find DS3231 module! Check SDA/SCL wiring.");
-    } else {
-        Serial.println("[RTC] DS3231 Initialized successfully.");
-    }
-
-    // Initialize DHT22
-    dht.begin();
-    Serial.println("[DHT22] Initialized on GPIO 4.");
-
-    // Initialize I2S for INMP441 Microphone
-    setupI2S();
-
-    // ADC Resolution for MQ-135 on GPIO 34 (12-bit: 0 - 4095)
+    // 6. ADC Resolution & 11dB Attenuation for MQ-135 on GPIO 34 (0 - 3.3V range -> 0 - 4095)
     analogReadResolution(12);
+    analogSetPinAttenuation(PIN_MQ135, ADC_11db);
 
-    // Connect Network
+    // 7. Menu Bantuan Serial Monitor
+    Serial.println("[KONTROL SERIAL CEPAT]");
+    Serial.println("  Ketik '1' atau 'f' + [Enter] -> Toggle ON/OFF Relay Kipas (GPIO 26)");
+    Serial.println("  Ketik '2' atau 'l' + [Enter] -> Toggle ON/OFF Relay Lampu (GPIO 27)");
+    Serial.println("  Ketik 't'         + [Enter] -> Jalankan Tes Relay Kipas & Lampu 3 Detik");
+    Serial.println("  Ketik 'a'         + [Enter] -> Kembalikan ke Mode Otomatis (AUTO)");
+    Serial.println("  Ketik 's'         + [Enter] -> Tampilkan Status Lengkap Sensor & Aktuator\n");
+
+    // 8. Koneksi Jaringan Wi-Fi & MQTT
     connectWiFi();
 
-    // Setup MQTT
+    // 9. Inisialisasi REST API Server Langsung pada ESP32 (Port 80)
+    localServer.on("/api/fan/on", []() {
+        autoFanMode = false;
+        setFan(true);
+        localServer.send(200, "application/json", "{\"actuator\":\"fan\",\"state\":\"ON\",\"mode\":\"MANUAL\"}");
+    });
+    localServer.on("/api/fan/off", []() {
+        autoFanMode = false;
+        setFan(false);
+        localServer.send(200, "application/json", "{\"actuator\":\"fan\",\"state\":\"OFF\",\"mode\":\"MANUAL\"}");
+    });
+    localServer.on("/api/led/on", []() {
+        autoLedMode = false;
+        setLED(true);
+        localServer.send(200, "application/json", "{\"actuator\":\"led\",\"state\":\"ON\",\"mode\":\"MANUAL\"}");
+    });
+    localServer.on("/api/led/off", []() {
+        autoLedMode = false;
+        setLED(false);
+        localServer.send(200, "application/json", "{\"actuator\":\"led\",\"state\":\"OFF\",\"mode\":\"MANUAL\"}");
+    });
+    localServer.on("/api/buzzer/on", []() {
+        setBuzzer(true);
+        localServer.send(200, "application/json", "{\"actuator\":\"buzzer\",\"state\":\"ON\"}");
+    });
+    localServer.on("/api/buzzer/off", []() {
+        setBuzzer(false);
+        localServer.send(200, "application/json", "{\"actuator\":\"buzzer\",\"state\":\"OFF\"}");
+    });
+    localServer.on("/api/buzzer/trigger", []() {
+        setBuzzer(true);
+        delay(200);
+        setBuzzer(false);
+        localServer.send(200, "application/json", "{\"actuator\":\"buzzer\",\"state\":\"TRIGGERED\"}");
+    });
+    localServer.on("/api/auto", []() {
+        autoFanMode = true;
+        autoLedMode = true;
+        localServer.send(200, "application/json", "{\"mode\":\"AUTO\"}");
+    });
+    localServer.on("/status", []() {
+        String json = "{\"fan\":\"" + String(fanState ? "ON" : "OFF") + "\",\"led\":\"" + String(ledState ? "ON" : "OFF") + "\",\"buzzer\":\"" + String(buzzerState ? "ON" : "OFF") + "\",\"temp\":" + String(currentTemperature, 1) + ",\"humidity\":" + String(currentHumidity, 1) + ",\"sound\":" + String(currentSoundRms, 4) + ",\"gas\":" + String(currentMqRaw, 0) + "}";
+        localServer.send(200, "application/json", json);
+    });
+    localServer.enableCORS();
+    localServer.begin();
+    Serial.println("[HTTP SERVER] Direct REST Server berjalan pada Port 80.");
+
     mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
     mqttClient.setCallback(onMqttMessage);
 }
 
 void loop() {
-    // Keep Network Alive
+    // 0. Handle Perintah Interaktif dari Serial Monitor (Tes Hardware Mandiri)
+    handleSerialCommands();
+
+    unsigned long now = millis();
+
+    // 1. Keep Network & REST Server Alive + Auto Reconnect
+    static unsigned long lastWifiReconnectAttempt = 0;
     if (WiFi.status() == WL_CONNECTED) {
+        localServer.handleClient(); // Melayani perintah saklar HTTP instan dari web
+
         if (!mqttClient.connected()) {
             reconnectMqtt();
         } else {
             mqttClient.loop();
         }
+    } else {
+        // Coba konek ulang setiap 15 detik secara aman (tidak merusak status driver Wi-Fi)
+        if (now - lastWifiReconnectAttempt >= 15000) {
+            lastWifiReconnectAttempt = now;
+            wl_status_t st = WiFi.status();
+            Serial.printf("[WIFI AUTO-RETRY] Status Wi-Fi: %d. Mencoba menyambung kembali ke '%s'...\n", (int)st, WIFI_SSID);
+            WiFi.reconnect();
+        }
     }
 
-    unsigned long now = millis();
-
-    // Read Sensors & Run Local Edge Automation every 1 second
-    static unsigned long lastSensorRead = 0;
-    if (now - lastSensorRead >= 1000) {
-        lastSensorRead = now;
-
-        // 1. Read DHT22
+    // 2. Read DHT22 at recommended >= 2500ms interval (Mencegah NaN freeze suhu)
+    static unsigned long lastDhtRead = 0;
+    if (now - lastDhtRead >= 2500) {
+        lastDhtRead = now;
         float t = dht.readTemperature();
         float h = dht.readHumidity();
         if (!isnan(t) && !isnan(h)) {
             currentTemperature = t;
             currentHumidity = h;
             currentThi = calculateTHI(currentTemperature, currentHumidity);
+            Serial.printf("[DHT22 OK] Suhu: %.1f C | Kelembapan: %.1f %% | THI: %.1f\n", currentTemperature, currentHumidity, currentThi);
+        } else {
+            Serial.println("[DHT22 NaN] Pembacaan gagal. Cek kabel VCC/GND/DATA pin 4.");
         }
+    }
 
-        // 2. Read INMP441 Sound RMS via I2S DMA
+    // 3. Read INMP441 Sound & MQ-135 Gas & Run Edge Automation every 1000ms
+    static unsigned long lastSensorRead = 0;
+    if (now - lastSensorRead >= 1000) {
+        lastSensorRead = now;
+
+        // INMP441 Sound RMS via I2S DMA
         currentSoundRms = readSoundRMS();
 
-        // 3. Read MQ-135 Gas Raw ADC (0 - 4095)
+        // MQ-135 Gas Raw ADC (0 - 4095)
         currentMqRaw = analogRead(PIN_MQ135);
 
-        // 4. Edge Hysteresis & Biological Circadian Scheduling
+        // Edge Hysteresis & Biological Circadian Scheduling
         runLocalEdgeAutomation();
     }
 
-    // Telemetry Publishing (every 5 seconds)
+    // 4. Telemetry Publishing (every 1.5s for snappy web response)
     if (now - lastTelemetryTime >= TELEMETRY_INTERVAL_MS) {
         lastTelemetryTime = now;
 
@@ -695,7 +973,7 @@ void loop() {
         }
     }
 
-    // Heartbeat Status (every 30 seconds)
+    // 5. Heartbeat Status (every 30 seconds)
     if (now - lastHeartbeatTime >= HEARTBEAT_INTERVAL_MS) {
         lastHeartbeatTime = now;
         if (mqttClient.connected()) {

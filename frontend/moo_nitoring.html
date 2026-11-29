@@ -81,6 +81,54 @@
             background: #D1D5DB;
             border-radius: 4px;
         }
+
+        /* Modern Toggle Switch Slider */
+        .switch-toggle {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+        .switch-toggle input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .switch-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #E4E4E7;
+            transition: .25s ease;
+            border-radius: 24px;
+        }
+        .switch-slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .25s ease;
+            border-radius: 50%;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+        }
+        input:checked + .switch-slider.slider-fan {
+            background-color: #10B981;
+        }
+        input:checked + .switch-slider.slider-led {
+            background-color: #F59E0B;
+        }
+        input:checked + .switch-slider.slider-buzzer {
+            background-color: #F43F5E;
+        }
+        input:checked + .switch-slider:before {
+            transform: translateX(20px);
+        }
     </style>
 </head>
 <body class="min-h-screen p-4 sm:p-6 lg:p-8">
@@ -258,17 +306,27 @@
                                 <i class="fa-solid fa-sliders text-[11px] text-zinc-500"></i>
                                 <span>Atur Otomasi</span>
                             </button>
-                            <span class="rounded-full bg-emerald-50 border border-emerald-200/60 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">ESP32 Relay &amp; Buzzer</span>
+                            <span id="esp32-status-chip" class="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 inline-flex items-center gap-1">
+                                <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                                <span>ESP32: OFFLINE</span>
+                            </span>
                         </div>
                     </div>
-                    <p class="text-xs text-zinc-400 mt-2 mb-4">Sirkulasi udara exhaust, pencahayaan sirkadian, dan alarm buzzer akustik.</p>
+                    <p class="text-xs text-zinc-400 mt-2 mb-4">Sirkulasi udara exhaust dan pencahayaan sirkadian kandang sapi.</p>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <!-- Fan Control -->
-                        <div class="rounded-2xl border border-black/[0.04] bg-[#FAF9F5] p-4 flex flex-col justify-between">
+                        <div class="rounded-2xl border border-black/[0.04] bg-[#FAF9F5] p-4 flex flex-col justify-between hover:shadow-xs transition">
                             <div class="flex items-center justify-between">
-                                <span class="text-[10px] uppercase font-bold text-zinc-500">Ventilasi Silang</span>
-                                <input type="checkbox" id="toggle-fan" class="h-4 w-4 rounded accent-emerald-600 cursor-pointer" onchange="toggleFanManual(this.checked)">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-[10px] uppercase font-bold text-zinc-500">Ventilasi Silang</span>
+                                    <span id="fan-mode-tag" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">AUTO</span>
+                                </div>
+                                <!-- Saklar Manual Toggle -->
+                                <label class="switch-toggle" title="Geser saklar untuk menyalakan/mematikan kipas exhaust secara manual">
+                                    <input type="checkbox" id="toggle-fan" onchange="toggleFanManual(this.checked)">
+                                    <span class="switch-slider slider-fan"></span>
+                                </label>
                             </div>
                             <h5 class="text-xs font-bold text-zinc-800 mt-1">Kipas Exhaust (5V)</h5>
                             <div class="my-3 flex items-center justify-center">
@@ -282,16 +340,24 @@
                                         <span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span>
                                         <span id="fan-status-text">Standby</span>
                                     </span>
+                                    <button type="button" id="btn-fan-reset-auto" onclick="setActuatorAuto('fan')" class="hidden text-[10px] font-bold text-emerald-700 hover:underline cursor-pointer">Kembali Auto</button>
                                 </div>
                                 <span class="block text-[9px] text-zinc-400 font-mono mt-0.5">Relay GPIO 26 · Reduksi Panas</span>
                             </div>
                         </div>
 
                         <!-- LED Sirkadian Control -->
-                        <div class="rounded-2xl border border-black/[0.04] bg-[#FAF9F5] p-4 flex flex-col justify-between">
+                        <div class="rounded-2xl border border-black/[0.04] bg-[#FAF9F5] p-4 flex flex-col justify-between hover:shadow-xs transition">
                             <div class="flex items-center justify-between">
-                                <span class="text-[10px] uppercase font-bold text-zinc-500">Sirkadian</span>
-                                <input type="checkbox" id="toggle-led" class="h-4 w-4 rounded accent-amber-500 cursor-pointer" onchange="toggleLedManual(this.checked)">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-[10px] uppercase font-bold text-zinc-500">Sirkadian</span>
+                                    <span id="led-mode-tag" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">AUTO</span>
+                                </div>
+                                <!-- Saklar Manual Toggle -->
+                                <label class="switch-toggle" title="Geser saklar untuk menyalakan/mematikan lampu sirkadian secara manual">
+                                    <input type="checkbox" id="toggle-led" onchange="toggleLedManual(this.checked)">
+                                    <span class="switch-slider slider-led"></span>
+                                </label>
                             </div>
                             <h5 class="text-xs font-bold text-zinc-800 mt-1">Lampu LED 4000K</h5>
                             <div class="my-3 flex items-center justify-center">
@@ -305,32 +371,9 @@
                                         <span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span>
                                         <span id="led-status-text">Padam</span>
                                     </span>
+                                    <button type="button" id="btn-led-reset-auto" onclick="setActuatorAuto('led')" class="hidden text-[10px] font-bold text-amber-700 hover:underline cursor-pointer">Kembali Auto</button>
                                 </div>
                                 <span class="block text-[9px] text-zinc-400 font-mono mt-0.5">Relay GPIO 27 · Jadwal 18:00</span>
-                            </div>
-                        </div>
-
-                        <!-- Buzzer Control -->
-                        <div class="rounded-2xl border border-black/[0.04] bg-[#FAF9F5] p-4 flex flex-col justify-between">
-                            <div class="flex items-center justify-between">
-                                <span class="text-[10px] uppercase font-bold text-zinc-500">Alarm Bahaya</span>
-                                <input type="checkbox" id="toggle-buzzer" class="h-4 w-4 rounded accent-rose-600 cursor-pointer" onchange="toggleBuzzerManual(this.checked)">
-                            </div>
-                            <h5 class="text-xs font-bold text-zinc-800 mt-1">Buzzer Peringatan</h5>
-                            <div class="my-3 flex items-center justify-center">
-                                <div id="buzzer-icon-box" class="h-12 w-12 rounded-2xl bg-white border border-black/[0.05] flex items-center justify-center text-zinc-400 transition-colors shadow-2xs">
-                                    <i id="buzzer-icon" class="fa-solid fa-bell-slash text-lg"></i>
-                                </div>
-                            </div>
-                            <div>
-                                <div class="flex items-center justify-between text-[11px]">
-                                    <span id="buzzer-status-dot" class="inline-flex items-center gap-1 text-zinc-500 font-medium">
-                                        <span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span>
-                                        <span id="buzzer-status-text">Siaga</span>
-                                    </span>
-                                    <button type="button" onclick="testBuzzerBeep()" class="text-[10px] font-bold text-rose-600 hover:underline">Uji Bunyi</button>
-                                </div>
-                                <span class="block text-[9px] text-zinc-400 font-mono mt-0.5">Pin: GPIO 14</span>
                             </div>
                         </div>
                     </div>
@@ -653,14 +696,50 @@
                         <span class="font-bold text-zinc-800 flex items-center gap-1.5"><i class="fa-solid fa-lightbulb text-amber-500"></i> Otomasi Lampu LED Sirkadian</span>
                         <input type="checkbox" id="modal-led-auto" class="h-4 w-4 rounded accent-amber-500" checked>
                     </div>
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-[10px] uppercase font-semibold text-zinc-400 mb-1">Jam Mulai Nyala</label>
-                            <input type="time" id="modal-led-start" value="18:00" class="w-full rounded-xl border border-zinc-200 px-3 py-2 font-mono text-zinc-800 focus:border-emerald-500 focus:outline-none">
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-[10px] uppercase font-semibold text-zinc-500">Jam Mulai Nyala</label>
+                                <span class="text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.5 rounded font-mono">24 JAM</span>
+                            </div>
+                            <div class="relative flex items-center">
+                                <div class="absolute left-3 text-zinc-400 pointer-events-none">
+                                    <i class="fa-regular fa-clock text-xs"></i>
+                                </div>
+                                <input type="text" id="modal-led-start" value="18:00" maxlength="5" placeholder="18:00" inputmode="numeric"
+                                       class="w-full rounded-xl border border-zinc-200 bg-white pl-8 pr-16 py-2 font-mono text-xs font-bold text-zinc-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none tracking-widest shadow-2xs"
+                                       oninput="onTime24Input(this, event)" onblur="onTime24Blur(this, '18:00')">
+                                <button type="button" onclick="setQuickTime('modal-led-start', 'NOW')" title="Gunakan jam sekarang (format 24 jam)"
+                                        class="absolute right-1.5 px-2 py-1 rounded-lg bg-zinc-100 hover:bg-amber-50 hover:text-amber-700 text-[10px] font-semibold text-zinc-600 transition cursor-pointer">
+                                    Sekarang
+                                </button>
+                            </div>
+                            <div class="flex items-center justify-between text-[10px] text-zinc-400 mt-1">
+                                <span>Default: 18:00 WIB</span>
+                                <button type="button" onclick="setQuickTime('modal-led-start', '18:00')" class="text-zinc-500 hover:text-amber-600 hover:underline cursor-pointer">Reset 18:00</button>
+                            </div>
                         </div>
                         <div>
-                            <label class="block text-[10px] uppercase font-semibold text-zinc-400 mb-1">Jam Padam</label>
-                            <input type="time" id="modal-led-end" value="06:00" class="w-full rounded-xl border border-zinc-200 px-3 py-2 font-mono text-zinc-800 focus:border-emerald-500 focus:outline-none">
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-[10px] uppercase font-semibold text-zinc-500">Jam Padam</label>
+                                <span class="text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.5 rounded font-mono">24 JAM</span>
+                            </div>
+                            <div class="relative flex items-center">
+                                <div class="absolute left-3 text-zinc-400 pointer-events-none">
+                                    <i class="fa-regular fa-clock text-xs"></i>
+                                </div>
+                                <input type="text" id="modal-led-end" value="06:00" maxlength="5" placeholder="06:00" inputmode="numeric"
+                                       class="w-full rounded-xl border border-zinc-200 bg-white pl-8 pr-16 py-2 font-mono text-xs font-bold text-zinc-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 focus:outline-none tracking-widest shadow-2xs"
+                                       oninput="onTime24Input(this, event)" onblur="onTime24Blur(this, '06:00')">
+                                <button type="button" onclick="setQuickTime('modal-led-end', 'NOW')" title="Gunakan jam sekarang (format 24 jam)"
+                                        class="absolute right-1.5 px-2 py-1 rounded-lg bg-zinc-100 hover:bg-amber-50 hover:text-amber-700 text-[10px] font-semibold text-zinc-600 transition cursor-pointer">
+                                    Sekarang
+                                </button>
+                            </div>
+                            <div class="flex items-center justify-between text-[10px] text-zinc-400 mt-1">
+                                <span>Default: 06:00 WIB</span>
+                                <button type="button" onclick="setQuickTime('modal-led-end', '06:00')" class="text-zinc-500 hover:text-amber-600 hover:underline cursor-pointer">Reset 06:00</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1038,6 +1117,90 @@
             }).join('');
         }
 
+        // ─── HELPER FORMAT WAKTU 24 JAM (TANPA AM/PM) ───
+        function onTime24Input(el, event) {
+            let val = el.value.replace(/[^0-9:]/g, '');
+
+            if (event && event.inputType && event.inputType.startsWith('delete')) {
+                el.value = val;
+                return;
+            }
+
+            if (val.includes(':')) {
+                const parts = val.split(':');
+                let h = parts[0] || '';
+                let m = parts[1] || '';
+                if (h.length > 2) h = h.slice(0, 2);
+                if (m.length > 2) m = m.slice(0, 2);
+                let hNum = parseInt(h, 10);
+                if (hNum > 23) h = '23';
+                if (m.length === 2 && parseInt(m, 10) > 59) m = '59';
+                el.value = h + ':' + m;
+                return;
+            }
+
+            if (val.length === 2) {
+                let h = parseInt(val, 10);
+                if (h > 23) val = '23';
+                el.value = val + ':';
+            } else if (val.length > 2) {
+                let h = val.slice(0, 2);
+                let m = val.slice(2, 4);
+                let hNum = parseInt(h, 10);
+                if (hNum > 23) h = '23';
+                if (m.length === 2 && parseInt(m, 10) > 59) m = '59';
+                el.value = h + ':' + m;
+            } else {
+                el.value = val;
+            }
+        }
+
+        function onTime24Blur(el, defaultVal) {
+            let val = (el.value || '').trim();
+            if (!val) {
+                el.value = defaultVal;
+                return;
+            }
+            if (/^\d{1,2}:?$/.test(val)) {
+                let h = parseInt(val.replace(':', ''), 10);
+                if (h > 23) h = 23;
+                el.value = (h < 10 ? '0' + h : String(h)) + ':00';
+                return;
+            }
+            const match = val.match(/^(\d{1,2}):(\d{1,2})$/);
+            if (match) {
+                let h = parseInt(match[1], 10);
+                let m = parseInt(match[2], 10);
+                if (h > 23) h = 23;
+                if (m > 59) m = 59;
+                el.value = (h < 10 ? '0' + h : String(h)) + ':' + (m < 10 ? '0' + m : String(m));
+                return;
+            }
+            const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
+            if (!timeRegex.test(val)) {
+                el.value = defaultVal;
+            }
+        }
+
+        function setQuickTime(inputId, target) {
+            const el = document.getElementById(inputId);
+            if (!el) return;
+            if (target === 'NOW') {
+                const now = new Date();
+                const h = String(now.getHours()).padStart(2, '0');
+                const m = String(now.getMinutes()).padStart(2, '0');
+                el.value = `${h}:${m}`;
+            } else if (target === 'PLUS_1') {
+                const now = new Date();
+                now.setMinutes(now.getMinutes() + 1);
+                const h = String(now.getHours()).padStart(2, '0');
+                const m = String(now.getMinutes()).padStart(2, '0');
+                el.value = `${h}:${m}`;
+            } else {
+                el.value = target;
+            }
+        }
+
         // ─── MODAL OTOMASI LOGIC ───
         function openAutomationSettingsModal() {
             const modal = document.getElementById('automation-settings-modal');
@@ -1073,8 +1236,16 @@
             const fanOn = parseFloat(document.getElementById('modal-fan-on').value);
             const fanOff = parseFloat(document.getElementById('modal-fan-off').value);
             const ledAuto = document.getElementById('modal-led-auto').checked;
-            const ledStart = document.getElementById('modal-led-start').value;
-            const ledEnd = document.getElementById('modal-led-end').value;
+            let ledStart = (document.getElementById('modal-led-start').value || '').trim();
+            let ledEnd = (document.getElementById('modal-led-end').value || '').trim();
+            if (/^\d:[0-5]\d$/.test(ledStart)) {
+                ledStart = '0' + ledStart;
+                document.getElementById('modal-led-start').value = ledStart;
+            }
+            if (/^\d:[0-5]\d$/.test(ledEnd)) {
+                ledEnd = '0' + ledEnd;
+                document.getElementById('modal-led-end').value = ledEnd;
+            }
             const errEl = document.getElementById('auto-settings-error');
 
             if (isNaN(fanOn) || fanOn < 28.0 || fanOn > 36.0) {
@@ -1117,30 +1288,85 @@
         }
 
         // Manual Toggles
-        function toggleFanManual(checked) {
+        async function toggleFanManual(checked) {
             const iconBox = document.getElementById('fan-icon-box');
             const icon = document.getElementById('fan-icon');
-            const txt = document.getElementById('fan-status-text');
+            const dot = document.getElementById('fan-status-dot');
+            const modeTag = document.getElementById('fan-mode-tag');
+            const btnReset = document.getElementById('btn-fan-reset-auto');
+
+            // Optimistic immediate visual update
             if (checked) {
-                iconBox.className = 'h-12 w-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-2xs';
-                icon.classList.add('fan-spin');
-                if (txt) txt.textContent = 'Aktif (Berputar)';
+                if (iconBox) iconBox.className = 'h-12 w-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-2xs';
+                if (icon) icon.classList.add('fan-spin');
+                if (dot) dot.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span> <span id="fan-status-text" class="text-emerald-700 font-bold">Aktif (Manual ON)</span>';
             } else {
-                iconBox.className = 'h-12 w-12 rounded-2xl bg-white border border-black/[0.05] flex items-center justify-center text-zinc-400 shadow-2xs';
-                icon.classList.remove('fan-spin');
-                if (txt) txt.textContent = 'Standby';
+                if (iconBox) iconBox.className = 'h-12 w-12 rounded-2xl bg-white border border-black/[0.05] flex items-center justify-center text-zinc-400 shadow-2xs';
+                if (icon) icon.classList.remove('fan-spin');
+                if (dot) dot.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span> <span id="fan-status-text" class="text-zinc-500 font-medium">Standby (Manual OFF)</span>';
+            }
+            if (modeTag) {
+                modeTag.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800';
+                modeTag.textContent = 'MANUAL';
+            }
+            if (btnReset) btnReset.classList.remove('hidden');
+
+            if (window.SmartFarmAPI && typeof window.SmartFarmAPI.controlKandangActuator === 'function') {
+                try {
+                    await window.SmartFarmAPI.controlKandangActuator('fan', checked ? 'ON' : 'OFF');
+                    if (typeof window.SmartFarmAPI.pollAll === 'function') {
+                        await window.SmartFarmAPI.pollAll();
+                    }
+                } catch (err) {
+                    console.error('Gagal mengirim perintah kontrol kipas:', err);
+                }
             }
         }
 
-        function toggleLedManual(checked) {
+        async function toggleLedManual(checked) {
             const iconBox = document.getElementById('led-icon-box');
-            const txt = document.getElementById('led-status-text');
+            const dot = document.getElementById('led-status-dot');
+            const modeTag = document.getElementById('led-mode-tag');
+            const btnReset = document.getElementById('btn-led-reset-auto');
+
+            // Optimistic immediate visual update
             if (checked) {
-                iconBox.className = 'h-12 w-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-500 led-glow shadow-2xs';
-                if (txt) txt.textContent = 'Menyala (4000K)';
+                if (iconBox) iconBox.className = 'h-12 w-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-500 led-glow shadow-2xs';
+                if (dot) dot.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span> <span id="led-status-text" class="text-amber-700 font-bold">Menyala (Manual ON)</span>';
             } else {
-                iconBox.className = 'h-12 w-12 rounded-2xl bg-white border border-black/[0.05] flex items-center justify-center text-zinc-400 shadow-2xs';
-                if (txt) txt.textContent = 'Padam';
+                if (iconBox) iconBox.className = 'h-12 w-12 rounded-2xl bg-white border border-black/[0.05] flex items-center justify-center text-zinc-400 shadow-2xs';
+                if (dot) dot.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span> <span id="led-status-text" class="text-zinc-500 font-medium">Padam (Manual OFF)</span>';
+            }
+            if (modeTag) {
+                modeTag.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800';
+                modeTag.textContent = 'MANUAL';
+            }
+            if (btnReset) btnReset.classList.remove('hidden');
+
+            if (window.SmartFarmAPI && typeof window.SmartFarmAPI.controlKandangActuator === 'function') {
+                try {
+                    await window.SmartFarmAPI.controlKandangActuator('led', checked ? 'ON' : 'OFF');
+                    if (typeof window.SmartFarmAPI.pollAll === 'function') {
+                        await window.SmartFarmAPI.pollAll();
+                    }
+                } catch (err) {
+                    console.error('Gagal mengirim perintah kontrol LED:', err);
+                }
+            }
+        }
+
+        async function setActuatorAuto(actuator) {
+            if (window.SmartFarmAPI && typeof window.SmartFarmAPI.controlKandangActuator === 'function') {
+                try {
+                    await window.SmartFarmAPI.controlKandangActuator(actuator, 'AUTO');
+                    const btnReset = document.getElementById(`btn-${actuator}-reset-auto`);
+                    if (btnReset) btnReset.classList.add('hidden');
+                    if (typeof window.SmartFarmAPI.pollAll === 'function') {
+                        await window.SmartFarmAPI.pollAll();
+                    }
+                } catch (err) {
+                    console.error(`Gagal reset ${actuator} ke mode otomatis:`, err);
+                }
             }
         }
 
@@ -1148,6 +1374,7 @@
             const iconBox = document.getElementById('buzzer-icon-box');
             const icon = document.getElementById('buzzer-icon');
             const txt = document.getElementById('buzzer-status-text');
+            if (!iconBox || !icon) return;
             if (checked) {
                 iconBox.className = 'h-12 w-12 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shadow-2xs';
                 icon.className = 'fa-solid fa-bell text-lg animate-bounce';
@@ -1245,6 +1472,83 @@
                                 }
                             }
                         }
+
+                        // Sync ESP32 Online / Offline Connectivity Chip
+                        const espChip = document.getElementById('esp32-status-chip');
+                        if (espChip && ks.device) {
+                            const lastSeen = ks.device.last_seen_at ? new Date(ks.device.last_seen_at) : null;
+                            const isOnline = lastSeen && (Date.now() - lastSeen.getTime()) < 10000;
+                            if (isOnline) {
+                                espChip.className = 'rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 inline-flex items-center gap-1';
+                                espChip.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span> <span>ESP32: ONLINE</span>';
+                            } else {
+                                espChip.className = 'rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 inline-flex items-center gap-1';
+                                espChip.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> <span>ESP32: OFFLINE (Cek Wi-Fi)</span>';
+                            }
+                        }
+
+                        // Sync Live Actuator States (Fan & LED)
+                        if (ks.actuators) {
+                            const acts = ks.actuators;
+                            const fanCheck = document.getElementById('toggle-fan');
+                            const ledCheck = document.getElementById('toggle-led');
+                            const fanIconBox = document.getElementById('fan-icon-box');
+                            const fanIcon = document.getElementById('fan-icon');
+                            const fanDot = document.getElementById('fan-status-dot');
+                            const ledIconBox = document.getElementById('led-icon-box');
+                            const ledDot = document.getElementById('led-status-dot');
+
+                            const fanOn = (acts.fan === 'ON');
+                            if (fanCheck && document.activeElement !== fanCheck) fanCheck.checked = fanOn;
+                            if (fanOn) {
+                                if (fanIconBox) fanIconBox.className = 'h-12 w-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-2xs';
+                                if (fanIcon) fanIcon.classList.add('fan-spin');
+                                if (fanDot) fanDot.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span> <span id="fan-status-text" class="text-emerald-700 font-bold">Aktif (Berputar)</span>';
+                            } else {
+                                if (fanIconBox) fanIconBox.className = 'h-12 w-12 rounded-2xl bg-white border border-black/[0.05] flex items-center justify-center text-zinc-400 shadow-2xs';
+                                if (fanIcon) fanIcon.classList.remove('fan-spin');
+                                if (fanDot) fanDot.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span> <span id="fan-status-text" class="text-zinc-500 font-medium">Standby</span>';
+                            }
+
+                            const ledOn = (acts.led === 'ON');
+                            if (ledCheck && document.activeElement !== ledCheck) ledCheck.checked = ledOn;
+                            if (ledOn) {
+                                if (ledIconBox) ledIconBox.className = 'h-12 w-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-500 led-glow shadow-2xs';
+                                if (ledDot) ledDot.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span> <span id="led-status-text" class="text-amber-700 font-bold">Menyala (4000K)</span>';
+                            } else {
+                                if (ledIconBox) ledIconBox.className = 'h-12 w-12 rounded-2xl bg-white border border-black/[0.05] flex items-center justify-center text-zinc-400 shadow-2xs';
+                                if (ledDot) ledDot.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-zinc-400"></span> <span id="led-status-text" class="text-zinc-500 font-medium">Padam</span>';
+                            }
+
+                            // Sync Mode Tags & Reset Buttons (AUTO vs MANUAL)
+                            const fanTag = document.getElementById('fan-mode-tag');
+                            const btnFanReset = document.getElementById('btn-fan-reset-auto');
+                            if (fanTag) {
+                                if (acts.fan_auto) {
+                                    fanTag.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800';
+                                    fanTag.textContent = 'AUTO';
+                                    if (btnFanReset) btnFanReset.classList.add('hidden');
+                                } else {
+                                    fanTag.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800';
+                                    fanTag.textContent = 'MANUAL';
+                                    if (btnFanReset) btnFanReset.classList.remove('hidden');
+                                }
+                            }
+
+                            const ledTag = document.getElementById('led-mode-tag');
+                            const btnLedReset = document.getElementById('btn-led-reset-auto');
+                            if (ledTag) {
+                                if (acts.led_auto) {
+                                    ledTag.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800';
+                                    ledTag.textContent = 'AUTO';
+                                    if (btnLedReset) btnLedReset.classList.add('hidden');
+                                } else {
+                                    ledTag.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800';
+                                    ledTag.textContent = 'MANUAL';
+                                    if (btnLedReset) btnLedReset.classList.remove('hidden');
+                                }
+                            }
+                        }
                     }
 
                     // Update Header KPIs
@@ -1266,7 +1570,7 @@
                     renderCharts();
                 });
 
-                window.SmartFarmAPI.startPolling(3500);
+                window.SmartFarmAPI.startPolling(2000);
             }
         });
     </script>

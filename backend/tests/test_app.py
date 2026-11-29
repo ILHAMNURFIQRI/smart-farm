@@ -672,7 +672,38 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(get_auto.status_code, 200)
         self.assertEqual(get_auto.get_json()["automation"]["fan_temp_off"], 28.5)
 
-        # 3. Test Sanitation log
+        # 3. Test Actuator manual control & hardware synchronization
+        act_fan = self.client.post(
+            "/api/v1/kandang/actuator",
+            json={"actuator": "fan", "action": "ON"},
+        )
+        self.assertEqual(act_fan.status_code, 200)
+        self.assertEqual(act_fan.get_json()["automation"]["fan_manual_override"], "ON")
+
+        status_res = self.client.get("/api/v1/kandang/status")
+        self.assertEqual(status_res.status_code, 200)
+        self.assertEqual(status_res.get_json()["actuators"]["fan"], "ON")
+
+        # Telemetry with hardware reporting fan_state and led_state
+        sensor_post = self.client.post(
+            "/api/sensors",
+            json={
+                "recorded_at": "2026-11-28 15:00:00",
+                "temperature_c": 31.5,
+                "humidity_rh": 75.0,
+                "fan_state": "ON",
+                "led_state": "OFF",
+            },
+        )
+        self.assertEqual(sensor_post.status_code, 201)
+        self.assertIn("server_time", sensor_post.get_json()["automation"])
+        self.assertEqual(sensor_post.get_json()["automation"]["fan_target_state"], "ON")
+
+        status_after = self.client.get("/api/v1/kandang/status")
+        self.assertEqual(status_after.get_json()["actuators"]["fan_hardware"], "ON")
+        self.assertEqual(status_after.get_json()["actuators"]["led_hardware"], "OFF")
+
+        # 4. Test Sanitation log
         san_create = self.client.post(
             "/api/v1/kandang/sanitation",
             json={
