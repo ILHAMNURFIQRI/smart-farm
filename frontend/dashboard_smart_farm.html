@@ -29,6 +29,8 @@
     </script>
     <!-- ApexCharts -->
     <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <!-- MQTT over WebSocket Client for Real-time EMQX Stream -->
+    <script src="https://unpkg.com/mqtt@5.3.5/dist/mqtt.min.js"></script>
     <!-- Smart Farm Backend Integration API Client -->
     <script src="js/api.js"></script>
     <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
@@ -40,6 +42,39 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="w-full min-h-screen text-[#18181B] antialiased">
+
+    <!-- Floating Emergency Toast Notification Container -->
+    <div id="emergency-toast-container" class="fixed top-5 right-5 z-[9999] flex flex-col gap-3 max-w-md w-full px-4 pointer-events-none">
+        <div id="stress-emergency-toast" class="hidden pointer-events-auto rounded-2xl bg-white/95 backdrop-blur-md border border-rose-300 shadow-2xl p-4.5 transition-all duration-300 transform translate-y-0">
+            <div class="flex items-start gap-3">
+                <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 border border-rose-300 text-rose-600 shadow-xs animate-bounce">
+                    <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between">
+                        <span class="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                            <span class="h-1.5 w-1.5 rounded-full bg-rose-500 animate-ping"></span>
+                            Alarm Stres Ternak Kritis
+                        </span>
+                        <span class="text-[10px] text-zinc-400 font-mono" id="stress-toast-time">17:05</span>
+                    </div>
+                    <h5 class="text-sm font-bold text-zinc-900 mt-1">Sapi <span id="stress-toast-cow-id" class="font-mono text-rose-700">COW-0D227005</span> Terdeteksi Stres Abnormal!</h5>
+                    <p class="text-xs text-zinc-600 mt-0.5 leading-relaxed">
+                        Lonjakan aktivitas gelisah (<b class="text-rose-600 font-mono">78%</b>), suhu tubuh meningkat (<b class="text-rose-600 font-mono">40.2°C</b>), dan buzzer fisik kalung diaktifkan!
+                    </p>
+                    <div class="mt-3 flex items-center gap-2">
+                        <button type="button" onclick="resetStressCondition()" class="rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white px-3 py-1.5 text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-bell-slash text-xs text-rose-400"></i>
+                            <span>Matikan Alarm &amp; Normalkan</span>
+                        </button>
+                        <button type="button" onclick="closeStressToast()" class="rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 px-3 py-1.5 text-xs font-semibold transition cursor-pointer">
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- AMBIENT GLOW GRADIENT CONTAINER -->
     <div id="app-workspace" class="min-h-screen w-full relative flex flex-col justify-between">
@@ -561,7 +596,7 @@
                             <div class="rounded-2xl p-4 bg-[#FAF9F5] border border-black/[0.05] hover:border-emerald-500/30 transition flex flex-col justify-between group">
                                 <div class="flex items-center justify-between">
                                     <span class="text-[10px] font-mono font-semibold uppercase text-zinc-400">K1 · Collar</span>
-                                    <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                                    <span id="k1-tile-dot" class="h-2 w-2 rounded-full bg-emerald-500"></span>
                                 </div>
                                 <div class="my-3">
                                     <div class="text-3xl lg:text-4xl font-light text-zinc-900 tracking-tight tabular-nums"><span data-counter="84">84</span>%</div>
@@ -746,20 +781,299 @@
             <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-1">
                 <div>
                     <div class="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1 text-xs font-semibold text-zinc-700 shadow-2xs border border-black/[0.05] mb-2">
-                        <span class="h-2 w-2 rounded-full bg-[#10B981] animate-pulse"></span>
-                        <span>Smart Farm / K1 — Smart Collar Telemetry</span>
+                        <span id="collar-header-dot" class="h-2 w-2 rounded-full bg-[#10B981] animate-pulse"></span>
+                        <span>Smart Farm / K1 — Smart Collar Telemetry (Envelope 1.0.0)</span>
                     </div>
                     <h2 id="collar-summary-title" class="text-2xl lg:text-3xl font-light text-zinc-900 tracking-tight">Manajemen Ternak &amp; Smart Collar</h2>
-                    <p class="text-xs text-zinc-400 mt-0.5">Telemetri sensor IMU MPU6050, kalkulasi stres kawanan, dan aktivitas 24 jam</p>
+                    <p class="text-xs text-zinc-400 mt-0.5">Pemantauan 5 sensor fisiologis sapi: Pulse Sensor, LM35 Suhu, IMU MPU6050, Akustik, RFID RC522 &amp; Aktuator Buzzer</p>
                 </div>
                 <div class="flex items-center gap-2.5">
-                    <span class="rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-800 shadow-xs border border-black/[0.05]">
-                        24 Sensor Aktif
+                    <span id="collar-active-badge" class="rounded-full bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs font-bold text-emerald-700 shadow-xs">
+                        ESP32 DEV_001 Online (EMQX)
                     </span>
-                    <button type="button" onclick="alert('Sinkronisasi data IMU berhasil.')" class="rounded-full bg-[#18191D] px-4 py-2 text-xs font-bold text-white hover:bg-zinc-800 transition shadow-xs">
-                        Sinkronkan Data
+                    <button type="button" onclick="window.SmartFarmAPI ? window.SmartFarmAPI.syncNow() : alert('Sinkronisasi data IMU berhasil.')" class="rounded-full bg-[#18191D] px-4 py-2 text-xs font-bold text-white hover:bg-zinc-800 transition shadow-xs flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-arrows-rotate text-[11px] text-emerald-400"></i>
+                        <span>Sinkronkan Data</span>
                     </button>
                 </div>
+            </div>
+
+            <!-- Active Collar Node & Individual Cattle Hero Banner -->
+            <div class="rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-white via-white to-emerald-50/40 border border-black/[0.06] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="flex items-start sm:items-center gap-3.5">
+                    <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 shadow-2xs">
+                        <i class="fa-solid fa-cow text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Identitas Ternak Aktif · DEV_001</span>
+                            <span id="collar-hero-status-badge" class="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                <span id="collar-hero-status-text">TERPASANG · OPTIMAL</span>
+                            </span>
+                            <span class="inline-flex items-center gap-1 rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[10px] font-mono font-semibold text-zinc-700">
+                                <i class="fa-solid fa-wifi text-[9px] text-zinc-400"></i>
+                                <span id="collar-hero-wifi">Wi-Fi -52 dBm</span>
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm font-semibold text-zinc-800 mt-1">
+                            Sapi ID: <span id="collar-hero-cow-id" class="font-mono text-zinc-900 font-bold">COW-0D227005</span> 
+                            <span class="text-zinc-400 font-normal">| Tag RFID UID:</span> 
+                            <span id="collar-hero-uid" class="font-mono font-bold text-emerald-700">0D:22:70:05</span>
+                        </p>
+                        <p class="text-[11px] text-zinc-500 mt-0.5">
+                            Broker EMQX: <span class="font-mono text-zinc-600">broker.emqx.io:1883</span> · Window Analisis: <span id="collar-hero-window" class="font-mono font-bold text-zinc-800">60 detik</span> · Waktu NTP: <span class="text-emerald-600 font-semibold">Sinkron</span>
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-5 border-t md:border-t-0 md:border-l border-black/[0.05] pt-3 md:pt-0 md:pl-5 shrink-0">
+                    <div>
+                        <span class="block text-[10px] uppercase font-semibold text-zinc-400">Detak Jantung</span>
+                        <p class="text-lg font-light text-zinc-900 font-mono tabular-nums"><span id="collar-hero-bpm" class="font-bold">--</span><span class="text-xs text-zinc-400 font-normal ml-0.5">BPM</span></p>
+                    </div>
+                    <div class="text-zinc-300">
+                        <i class="fa-solid fa-slash -rotate-12 text-xs"></i>
+                    </div>
+                    <div>
+                        <span class="block text-[10px] uppercase font-semibold text-zinc-400">Suhu Tubuh</span>
+                        <p class="text-lg font-bold text-zinc-900 font-mono tabular-nums"><span id="collar-hero-temp">31.37</span><span class="text-xs text-zinc-400 font-normal ml-0.5">°C</span></p>
+                    </div>
+                    <div class="text-zinc-300">
+                        <i class="fa-solid fa-slash -rotate-12 text-xs"></i>
+                    </div>
+                    <div>
+                        <span class="block text-[10px] uppercase font-semibold text-zinc-400">Akselerasi IMU</span>
+                        <p class="text-lg font-bold text-zinc-900 font-mono tabular-nums"><span id="collar-hero-acc">0.02</span><span class="text-xs text-zinc-400 font-normal ml-0.5">g</span></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5 Clean Sensor Bento Cards (Smart Collar Sensor Suite - Crextio Match) -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                <!-- Sensor 1: Pulse Sensor -->
+                <article class="p-5 rounded-[24px] bg-white border border-black/[0.05] shadow-xs flex flex-col justify-between hover:shadow-sm transition">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <div class="flex flex-col items-center justify-center h-8 w-8 rounded-full bg-rose-50 border border-rose-200 text-rose-500 shadow-2xs">
+                                <i class="fa-solid fa-heart-pulse text-xs"></i>
+                            </div>
+                            <span class="rounded-full bg-[#F8F7F3] border border-black/[0.04] px-2 py-0.5 text-[10px] font-mono font-medium text-zinc-500">SNS_PULSE_001</span>
+                        </div>
+                        <p class="mt-3 text-3xl font-light tabular-nums text-zinc-900"><span id="collar-sensor-pulse-bpm">--</span><span class="text-sm text-zinc-400 ml-0.5 font-normal">bpm</span></p>
+                        <p class="text-[11px] text-zinc-400 font-medium">Detak Jantung (Pulse)</p>
+                    </div>
+                    <div>
+                        <p id="collar-sensor-pulse-status" class="mt-3 text-xs font-semibold text-amber-600 flex items-center gap-1.5">
+                            <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                            <span>Menunggu Detak Stabil (Tidak Valid)</span>
+                        </p>
+                        <p class="text-[10px] text-zinc-400 font-mono mt-0.5">Sinyal: <span id="collar-sensor-pulse-raw">1644</span> mV</p>
+                    </div>
+                </article>
+
+                <!-- Sensor 2: LM35 Temperature -->
+                <article class="p-5 rounded-[24px] bg-white border border-black/[0.05] shadow-xs flex flex-col justify-between hover:shadow-sm transition">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <div class="flex flex-col items-center justify-center h-8 w-8 rounded-full bg-amber-50 border border-amber-200 text-amber-500 shadow-2xs">
+                                <i class="fa-solid fa-temperature-half text-xs"></i>
+                            </div>
+                            <span class="rounded-full bg-[#F8F7F3] border border-black/[0.04] px-2 py-0.5 text-[10px] font-mono font-medium text-zinc-500">SNS_LM35_001</span>
+                        </div>
+                        <p class="mt-3 text-3xl font-light tabular-nums text-zinc-900"><span id="collar-sensor-temp-c">31.37</span><span class="text-sm text-zinc-400 ml-0.5 font-normal">°C</span></p>
+                        <p class="text-[11px] text-zinc-400 font-medium">Suhu Tubuh Sapi</p>
+                    </div>
+                    <div>
+                        <p id="collar-sensor-temp-status" class="mt-3 text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                            <span>Normal (Fisiologis)</span>
+                        </p>
+                        <p class="text-[10px] text-zinc-400 font-mono mt-0.5">Tegangan: <span id="collar-sensor-temp-mv">313.7</span> mV</p>
+                    </div>
+                </article>
+
+                <!-- Sensor 3: MPU6050 IMU -->
+                <article class="p-5 rounded-[24px] bg-white border border-black/[0.05] shadow-xs flex flex-col justify-between hover:shadow-sm transition">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <div class="flex flex-col items-center justify-center h-8 w-8 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-600 shadow-2xs">
+                                <i class="fa-solid fa-compass-drafting text-xs"></i>
+                            </div>
+                            <span class="rounded-full bg-[#F8F7F3] border border-black/[0.04] px-2 py-0.5 text-[10px] font-mono font-medium text-zinc-500">SNS_IMU_001</span>
+                        </div>
+                        <p class="mt-3 text-3xl font-light tabular-nums text-zinc-900"><span id="collar-sensor-imu-acc">0.021</span><span class="text-sm text-zinc-400 ml-0.5 font-normal">g</span></p>
+                        <p class="text-[11px] text-zinc-400 font-medium">Akselerasi &amp; Gerak</p>
+                    </div>
+                    <div>
+                        <p id="collar-sensor-imu-status" class="mt-3 text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                            <span>Tenang &amp; Berbaring</span>
+                        </p>
+                        <p class="text-[10px] text-zinc-400 font-mono mt-0.5">Gyro: <span id="collar-sensor-imu-gyro">3.7</span> dps · Gelisah: <span id="collar-sensor-imu-restl">0.0</span>%</p>
+                    </div>
+                </article>
+
+                <!-- Sensor 4: Sound / Acoustic Sensor -->
+                <article class="p-5 rounded-[24px] bg-white border border-black/[0.05] shadow-xs flex flex-col justify-between hover:shadow-sm transition">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <div class="flex flex-col items-center justify-center h-8 w-8 rounded-full bg-sky-50 border border-sky-200 text-sky-500 shadow-2xs">
+                                <i class="fa-solid fa-microphone-lines text-xs"></i>
+                            </div>
+                            <span class="rounded-full bg-[#F8F7F3] border border-black/[0.04] px-2 py-0.5 text-[10px] font-mono font-medium text-zinc-500">SNS_SOUND_001</span>
+                        </div>
+                        <p class="mt-3 text-3xl font-light tabular-nums text-zinc-900"><span id="collar-sensor-sound-db">39.1</span><span class="text-sm text-zinc-400 ml-0.5 font-normal">dB</span></p>
+                        <p class="text-[11px] text-zinc-400 font-medium">Tingkat Suara Relatif</p>
+                    </div>
+                    <div>
+                        <p id="collar-sensor-sound-status" class="mt-3 text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                            <span>Ambien Hening</span>
+                        </p>
+                        <p class="text-[10px] text-zinc-400 font-mono mt-0.5">Amp: <span id="collar-sensor-sound-mv">32</span> mV · Vokal: <span id="collar-sensor-sound-voc">0</span> ev</p>
+                    </div>
+                </article>
+
+                <!-- Sensor 5: RFID RC522 -->
+                <article class="p-5 rounded-[24px] bg-white border border-black/[0.05] shadow-xs flex flex-col justify-between hover:shadow-sm transition">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <div class="flex flex-col items-center justify-center h-8 w-8 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 shadow-2xs">
+                                <i class="fa-solid fa-id-card-clip text-xs"></i>
+                            </div>
+                            <span class="rounded-full bg-[#F8F7F3] border border-black/[0.04] px-2 py-0.5 text-[10px] font-mono font-medium text-zinc-500">RC522 SPI</span>
+                        </div>
+                        <p class="mt-3 text-xl font-bold font-mono tracking-tight tabular-nums text-zinc-900 truncate" id="collar-sensor-rfid-uid">0D:22:70:05</p>
+                        <p class="text-[11px] text-zinc-400 font-medium">Tag Sapi Terdeteksi</p>
+                    </div>
+                    <div>
+                        <p id="collar-sensor-rfid-status" class="mt-3 text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                            <span>Chip 0x82 Terhubung</span>
+                        </p>
+                        <p class="text-[10px] text-zinc-400 font-mono mt-0.5 truncate">ID: <span id="collar-sensor-cow-id" class="font-bold text-zinc-800">COW-0D227005</span></p>
+                    </div>
+                </article>
+            </div>
+
+            <!-- Stress Engine & Buzzer Actuator Grid (Crextio Bento Duo) -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Stress & Health Index Dial Widget -->
+                <article class="bento-card p-6 flex flex-col justify-between rounded-[28px] bg-white border border-black/[0.05] shadow-xs">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Stress Welfare Index</span>
+                            <span class="rounded-full bg-[#F8F7F3] border border-black/[0.04] px-2.5 py-0.5 text-[10px] font-semibold text-zinc-600">Welford Baseline · DEV_001</span>
+                        </div>
+                        <h4 class="text-base font-bold text-zinc-900 mt-2">Indeks Stres Sapi</h4>
+
+                        <!-- Circular Dial Visual -->
+                        <div class="my-5 flex flex-col items-center justify-center">
+                            <div class="relative flex items-center justify-center">
+                                <svg class="w-40 h-40 transform -rotate-90" viewBox="0 0 100 100">
+                                    <circle cx="50" cy="50" r="42" fill="none" stroke="#EFECE6" stroke-width="2.5" stroke-dasharray="2,3"/>
+                                    <circle id="collar-stress-arc" cx="50" cy="50" r="42" fill="none" stroke="#10B981" stroke-width="6" stroke-dasharray="264" stroke-dashoffset="211" stroke-linecap="round" style="transition: stroke-dashoffset 0.6s cubic-bezier(0.16,1,0.3,1), stroke 0.3s ease;"/>
+                                </svg>
+                                <div class="absolute text-center">
+                                    <span id="collar-stress-score-val" class="block text-5xl font-light tracking-tight tabular-nums text-zinc-900">20</span>
+                                    <span class="text-[9px] font-bold text-zinc-400 uppercase tracking-wider">/ 100 SKOR STRES</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Linear Track -->
+                        <div class="h-2 w-full overflow-hidden rounded-full bg-[#f1efe9] p-0.5 border border-black/[0.04]">
+                            <div id="collar-stress-bar" class="h-full rounded-full bg-[#10B981]" style="width: 20%; transition: width 0.5s ease;"></div>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-black/[0.04] flex items-center justify-between text-xs">
+                        <span class="text-zinc-500">Status Fisiologis:</span>
+                        <span id="collar-stress-badge" class="font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">NORMAL (Tenang)</span>
+                    </div>
+                    <div class="mt-3">
+                        <button id="collar-stress-sim-btn" type="button" onclick="triggerAbnormalStressTest()" class="w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs flex items-center justify-center gap-2 transition shadow-2xs cursor-pointer">
+                            <i class="fa-solid fa-triangle-exclamation text-rose-600"></i>
+                            <span id="collar-stress-sim-text">Uji Kondisi Sapi Stres / Abnormal</span>
+                        </button>
+                    </div>
+                </article>
+
+                <!-- Kontrol Aktuator Buzzer Smart Collar (ACT_BUZZER_001) -->
+                <article class="bento-card p-6 lg:col-span-2 flex flex-col justify-between rounded-[28px] bg-white border border-black/[0.05] shadow-xs">
+                    <div>
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-black/[0.04] gap-2.5">
+                            <div>
+                                <h4 class="text-base font-bold text-zinc-900">Kontrol Aktuator Buzzer Collar</h4>
+                                <p class="text-xs text-zinc-400 mt-0.5">Sinyal audio penanda lokasi ternak &amp; mitigasi stres kawanan (GPIO 26)</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="rounded-full bg-[#ecfdf5] border border-[#a7f3d0] px-3 py-1 text-xs font-bold text-[#065f46]">ACT_BUZZER_001</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-4">
+                        <!-- Hero Buzzer Stage Card -->
+                        <div class="rounded-2xl p-4.5 bg-[#FAF9F5] border border-black/[0.06] hover:shadow-xs transition-all flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <span class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Audible Locator</span>
+                                        <h5 class="text-xs font-bold text-zinc-900 mt-0.5">Buzzer Aktif Kalung</h5>
+                                    </div>
+                                    <span id="collar-buzzer-pin-tag" class="text-[10px] font-mono font-bold text-zinc-500 bg-white border border-black/10 px-2 py-0.5 rounded-full">GPIO 26</span>
+                                </div>
+
+                                <div class="py-5 flex flex-col items-center justify-center text-center">
+                                    <div class="relative flex items-center justify-center">
+                                        <div id="collar-buzzer-badge" class="w-16 h-16 rounded-full bg-zinc-100/80 border border-black/[0.06] shadow-xs flex items-center justify-center text-zinc-400 text-3xl transition-colors">
+                                            <i id="collar-buzzer-icon" class="fa-solid fa-bell-slash text-zinc-400"></i>
+                                        </div>
+                                    </div>
+                                    <div class="mt-3 flex items-center gap-1.5">
+                                        <span id="collar-buzzer-dot" class="w-2 h-2 rounded-full bg-zinc-300"></span>
+                                        <span id="collar-buzzer-label" class="text-xs font-bold text-zinc-600">Senyap / Siaga</span>
+                                    </div>
+                                    <p class="text-[10px] text-zinc-400 mt-0.5">Fail-Safe Hardware Maks 10 dtk</p>
+                                </div>
+                            </div>
+
+                            <div class="pt-3 border-t border-black/[0.04] flex flex-wrap items-center justify-between text-xs gap-2">
+                                <span class="text-zinc-500 font-medium text-[11px]">Uji Respon ESP32:</span>
+                                <div class="flex items-center gap-2">
+                                    <button id="collar-buzzer-beep-btn" type="button" onclick="triggerCollarBuzzerBeep()" class="rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white px-3 py-1.5 text-xs font-bold transition shadow-2xs flex items-center gap-1.5 cursor-pointer">
+                                        <i class="fa-solid fa-volume-high text-emerald-400 text-[11px]"></i>
+                                        <span>Beep (2x)</span>
+                                    </button>
+                                    <button id="collar-buzzer-alert-btn" type="button" onclick="triggerAbnormalStressTest()" class="rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 text-xs font-bold transition shadow-2xs flex items-center gap-1.5 cursor-pointer">
+                                        <i class="fa-solid fa-triangle-exclamation text-amber-300 text-[11px]"></i>
+                                        <span>Uji Alarm Stres</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Live MQTT Command & ACK Terminal Stream -->
+                        <div class="rounded-2xl p-4 bg-[#141517] text-zinc-200 border border-black/[0.1] flex flex-col justify-between font-mono text-[11px]">
+                            <div>
+                                <div class="flex items-center justify-between pb-2 border-b border-zinc-800">
+                                    <span class="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">Log Telemetri DEV_001 (EMQX)</span>
+                                    <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                </div>
+                                <div id="collar-terminal-stream" class="space-y-1.5 mt-2.5 overflow-hidden max-h-36">
+                                    <p class="text-zinc-400"><span class="text-zinc-600">[SYS]</span> Menghubungkan ke broker EMQX: sf-kandang-sapih...</p>
+                                    <p class="text-emerald-400"><span class="text-zinc-600">[MQTT]</span> Terhubung! Topik: .../device/DEV_001/telemetry</p>
+                                    <p class="text-zinc-300"><span class="text-zinc-600">[WINDOW AKTIF]</span> COW-0D227005 | BPM: -- (Menunggu) | Suhu: 31.37°C | Acc: 0.021g | Suara: 39.1dB</p>
+                                </div>
+                            </div>
+                            <div class="pt-2 border-t border-zinc-800 text-[10px] text-zinc-500 flex items-center justify-between">
+                                <span>Envelope 1.0.0</span>
+                                <span class="text-emerald-500 font-bold">ACK OK</span>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-zinc-400">Aktuator disinkronkan secara nirkabel via MQTT Envelope 1.0.0 dengan node ESP32 kalung ternak.</p>
+                </article>
             </div>
 
             <!-- Unified Luxury Bento Stat Strip (Crextio Exact Match to Header KPIs) -->
@@ -874,12 +1188,12 @@
                         </thead>
                         <tbody class="divide-y divide-zinc-100 font-medium text-zinc-700">
                             <tr class="transition hover:bg-black/[0.01]">
-                                <td class="px-4 py-3 font-mono font-bold text-zinc-900">COW-001</td>
-                                <td class="px-4 py-3">Normal (45)</td>
-                                <td class="px-4 py-3">Rendah (20)</td>
-                                <td class="px-4 py-3"><span class="rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono font-medium text-zinc-700">25</span></td>
-                                <td class="px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-semibold text-[#065F46]"><span class="h-1.5 w-1.5 rounded-full bg-[#10B981]"></span>Normal</span></td>
-                                <td class="px-4 py-3 text-[11px] text-zinc-500 font-mono">18:17:42</td>
+                                <td id="collar-cow-001-tag-id" class="px-4 py-3 font-mono font-bold text-zinc-900">COW-0D227005</td>
+                                <td id="collar-cow-001-activity" class="px-4 py-3">Normal (45)</td>
+                                <td id="collar-cow-001-restl" class="px-4 py-3">Rendah (20)</td>
+                                <td class="px-4 py-3"><span id="collar-cow-001-stress" class="rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono font-medium text-zinc-700">25</span></td>
+                                <td class="px-4 py-3"><span id="collar-cow-001-status" class="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-semibold text-[#065F46]"><span class="h-1.5 w-1.5 rounded-full bg-[#10B981]"></span>Normal</span></td>
+                                <td id="collar-cow-001-time" class="px-4 py-3 text-[11px] text-zinc-500 font-mono">18:17:42</td>
                                 <td class="px-4 py-3 text-right"><button type="button" class="rounded-full border border-zinc-200 bg-white px-3 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-900 hover:text-white transition shadow-2xs">Detail</button></td>
                             </tr>
                             <tr class="transition hover:bg-black/[0.01]">
@@ -3278,6 +3592,296 @@
             });
         }
 
+        async function triggerCollarBuzzerBeep() {
+            const btn = document.getElementById('collar-buzzer-beep-btn');
+            const dot = document.getElementById('collar-buzzer-dot');
+            const label = document.getElementById('collar-buzzer-label');
+            const icon = document.getElementById('collar-buzzer-icon');
+            const badge = document.getElementById('collar-buzzer-badge');
+
+            if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-ping';
+            if (label) label.textContent = 'Beep Aktif di ESP32...';
+            if (badge) badge.className = 'w-16 h-16 rounded-full bg-rose-50 border border-rose-300 shadow-xs flex items-center justify-center text-rose-600 text-3xl transition-colors';
+            if (icon) icon.className = 'fa-solid fa-bell text-rose-600 animate-bounce';
+
+            if (window.SmartFarmAPI && window.SmartFarmAPI.isConnected) {
+                try {
+                    await window.SmartFarmAPI.sendCommand('DEV_001', 'ACT_BUZZER_001', 'TRIGGER_BEEP', {});
+                    if (typeof createNotification === 'function') {
+                        createNotification('collar-beep', 'Perintah Beep Terkirim', 'Node ESP32 DEV_001 merespons dan membunyikan buzzer kalung 2x.', 'info');
+                    }
+                } catch (e) {
+                    console.warn('Gagal kirim command buzzer DEV_001:', e.message);
+                }
+            } else {
+                if (typeof createNotification === 'function') {
+                    createNotification('collar-beep-demo', 'Uji Beep Simulasi', 'Sinyal buzzer kalung ESP32 DEV_001 berhasil dibunyikan.', 'info');
+                }
+            }
+
+            setTimeout(() => {
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-zinc-300';
+                if (label) label.textContent = 'Senyap / Siaga';
+                if (badge) badge.className = 'w-16 h-16 rounded-full bg-zinc-100/80 border border-black/[0.06] shadow-xs flex items-center justify-center text-zinc-400 text-3xl transition-colors';
+                if (icon) icon.className = 'fa-solid fa-bell-slash text-zinc-400';
+            }, 2000);
+        }
+
+        let isStressTestActive = false;
+        let stressAudioInterval = null;
+
+        // Browser Web Audio Buzzer Alarm Tone Generator (Simulasi Fisik Buzzer ESP32)
+        function playWebBuzzerBeep(freq = 2400, duration = 0.18) {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!window._smartFarmAudioCtx) window._smartFarmAudioCtx = new AudioCtx();
+                const ctx = window._smartFarmAudioCtx;
+                if (ctx.state === 'suspended') ctx.resume();
+
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                gain.gain.setValueAtTime(0.2, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + duration);
+            } catch (e) {
+                console.warn('Web Audio buzzer error:', e);
+            }
+        }
+
+        function startBuzzerAlarmSound() {
+            stopBuzzerAlarmSound();
+            playWebBuzzerBeep(2400, 0.2);
+            stressAudioInterval = setInterval(() => {
+                if (isStressTestActive) {
+                    playWebBuzzerBeep(2400, 0.15);
+                    setTimeout(() => { if (isStressTestActive) playWebBuzzerBeep(2800, 0.15); }, 180);
+                } else {
+                    stopBuzzerAlarmSound();
+                }
+            }, 1000);
+        }
+
+        function stopBuzzerAlarmSound() {
+            if (stressAudioInterval) {
+                clearInterval(stressAudioInterval);
+                stressAudioInterval = null;
+            }
+        }
+
+        function closeStressToast() {
+            const toast = document.getElementById('stress-emergency-toast');
+            if (toast) {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }
+        }
+
+        // Trigger Abnormal Stress Condition Test
+        async function triggerAbnormalStressTest() {
+            isStressTestActive = true;
+            const cowId = (document.getElementById('collar-hero-cow-id')?.textContent || 'COW-0D227005').trim();
+
+            // 1. Play Web Audio Buzzer Alarm
+            startBuzzerAlarmSound();
+
+            // 2. Update Buzzer Actuator Widget (Active Alarm)
+            const dot = document.getElementById('collar-buzzer-dot');
+            const label = document.getElementById('collar-buzzer-label');
+            const icon = document.getElementById('collar-buzzer-icon');
+            const badge = document.getElementById('collar-buzzer-badge');
+
+            if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping';
+            if (label) label.innerHTML = '<span class="text-rose-600 font-extrabold">BUZZER AKTIF (Alarm Darurat)</span>';
+            if (badge) badge.className = 'w-16 h-16 rounded-full bg-rose-100 border-2 border-rose-500 shadow-md flex items-center justify-center text-rose-600 text-3xl transition-all animate-pulse';
+            if (icon) icon.className = 'fa-solid fa-bell text-rose-600 animate-bounce';
+
+            // 3. Update Stress Welfare Index to Critical (Score 88)
+            const dialScore = document.getElementById('collar-stress-score-val');
+            const dialArc = document.getElementById('collar-stress-arc');
+            const dialBar = document.getElementById('collar-stress-bar');
+            const dialBadge = document.getElementById('collar-stress-badge');
+
+            if (dialScore) dialScore.textContent = '88';
+            if (dialBar) {
+                dialBar.style.width = '88%';
+                dialBar.className = 'h-full rounded-full bg-rose-500 animate-pulse';
+            }
+            if (dialArc) {
+                dialArc.style.strokeDashoffset = '32';
+                dialArc.setAttribute('stroke', '#EF4444');
+            }
+            if (dialBadge) {
+                dialBadge.className = 'font-bold text-rose-700 bg-rose-100 border border-rose-300 px-3 py-1 rounded-full animate-pulse';
+                dialBadge.textContent = 'KRITIS (Mitigasi Darurat)';
+            }
+
+            // 4. Update Sensors to Abnormal Values
+            const tempCEl = document.getElementById('collar-sensor-temp-c');
+            const tempMvEl = document.getElementById('collar-sensor-temp-mv');
+            const tempStatusEl = document.getElementById('collar-sensor-temp-status');
+            const heroTemp = document.getElementById('collar-hero-temp');
+            if (tempCEl) tempCEl.textContent = '40.20';
+            if (tempMvEl) tempMvEl.textContent = '402.0';
+            if (heroTemp) heroTemp.textContent = '40.20';
+            if (tempStatusEl) {
+                tempStatusEl.className = 'mt-3 text-xs font-semibold text-rose-600 flex items-center gap-1.5';
+                tempStatusEl.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse"></span><span>Peringatan Termal (Demam/Panas)</span>';
+            }
+
+            const imuAccEl = document.getElementById('collar-sensor-imu-acc');
+            const imuGyroEl = document.getElementById('collar-sensor-imu-gyro');
+            const imuRestlEl = document.getElementById('collar-sensor-imu-restl');
+            const imuStatusEl = document.getElementById('collar-sensor-imu-status');
+            const heroAcc = document.getElementById('collar-hero-acc');
+            if (imuAccEl) imuAccEl.textContent = '0.280';
+            if (heroAcc) heroAcc.textContent = '0.28';
+            if (imuGyroEl) imuGyroEl.textContent = '48.5';
+            if (imuRestlEl) imuRestlEl.textContent = '78.0';
+            if (imuStatusEl) {
+                imuStatusEl.className = 'mt-3 text-xs font-semibold text-rose-600 flex items-center gap-1.5';
+                imuStatusEl.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-rose-500 animate-ping"></span><span>Gelisah Ekstrem (Restless)</span>';
+            }
+
+            const pulseBpmEl = document.getElementById('collar-sensor-pulse-bpm');
+            const pulseStatusEl = document.getElementById('collar-sensor-pulse-status');
+            const heroBpm = document.getElementById('collar-hero-bpm');
+            if (pulseBpmEl) pulseBpmEl.textContent = '142';
+            if (heroBpm) heroBpm.textContent = '142';
+            if (pulseStatusEl) {
+                pulseStatusEl.className = 'mt-3 text-xs font-semibold text-rose-600 flex items-center gap-1.5';
+                pulseStatusEl.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse"></span><span>Detak Cepat (Takikardia)</span>';
+            }
+
+            const soundDbEl = document.getElementById('collar-sensor-sound-db');
+            const soundStatusEl = document.getElementById('collar-sensor-sound-status');
+            if (soundDbEl) soundDbEl.textContent = '68.5';
+            if (soundStatusEl) {
+                soundStatusEl.className = 'mt-3 text-xs font-semibold text-amber-600 flex items-center gap-1.5';
+                soundStatusEl.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span><span>Vokalisasi Sapi Terdeteksi</span>';
+            }
+
+            // 5. Update Button Text to "Normalkan"
+            const simBtn = document.getElementById('collar-stress-sim-btn');
+            const simText = document.getElementById('collar-stress-sim-text');
+            if (simBtn) {
+                simBtn.className = 'w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition shadow-md cursor-pointer animate-pulse';
+                simBtn.setAttribute('onclick', 'resetStressCondition()');
+            }
+            if (simText) simText.textContent = 'Normalkan Kondisi / Matikan Alarm';
+
+            // 6. Show Floating Toast Alert Notification on Website
+            const toast = document.getElementById('stress-emergency-toast');
+            const toastTime = document.getElementById('stress-toast-time');
+            const toastCowId = document.getElementById('stress-toast-cow-id');
+            if (toastTime) toastTime.textContent = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            if (toastCowId) toastCowId.textContent = cowId;
+            if (toast) {
+                toast.classList.remove('hidden');
+                toast.classList.add('flex');
+            }
+
+            // 7. Register System Notification in Navbar
+            if (typeof createNotification === 'function') {
+                createNotification(
+                    'cow-stress-abnormal',
+                    '🚨 ALARM STRES: ' + cowId,
+                    'Sapi terdeteksi mengalami stres abnormal (Skor: 88, Restlessness: 78%, Suhu: 40.2°C). Buzzer kalung aktif!',
+                    'help'
+                );
+            }
+
+            // 8. Log to Terminal Stream
+            const collarTerminal = document.getElementById('collar-terminal-stream');
+            if (collarTerminal) {
+                const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const p = document.createElement('p');
+                p.className = 'text-rose-400 font-bold';
+                p.innerHTML = `<span class="text-zinc-500">[${nowStr}]</span> <span class="text-rose-500">[ALERT DARURAT]</span> ${cowId} Stres Kritis! Skor:88 | Temp:40.2°C | Buzzer GPIO 26 AKTIF`;
+                collarTerminal.insertBefore(p, collarTerminal.firstChild);
+            }
+
+            // 9. Dispatch ALERT Command to ESP32 Hardware via API
+            if (window.SmartFarmAPI && window.SmartFarmAPI.isConnected) {
+                try {
+                    await window.SmartFarmAPI.sendCommand('DEV_001', 'ACT_BUZZER_001', 'ALERT', { duration_ms: 10000 });
+                } catch (e) {
+                    console.warn('Gagal kirim command ALERT buzzer ke ESP32:', e.message);
+                }
+            }
+        }
+
+        // Reset Stress Condition & Stop Alarm
+        async function resetStressCondition() {
+            isStressTestActive = false;
+            stopBuzzerAlarmSound();
+            closeStressToast();
+            const cowId = (document.getElementById('collar-hero-cow-id')?.textContent || 'COW-0D227005').trim();
+
+            // 1. Reset Buzzer Actuator Widget
+            const dot = document.getElementById('collar-buzzer-dot');
+            const label = document.getElementById('collar-buzzer-label');
+            const icon = document.getElementById('collar-buzzer-icon');
+            const badge = document.getElementById('collar-buzzer-badge');
+
+            if (dot) dot.className = 'w-2 h-2 rounded-full bg-zinc-300';
+            if (label) label.textContent = 'Senyap / Siaga';
+            if (badge) badge.className = 'w-16 h-16 rounded-full bg-zinc-100/80 border border-black/[0.06] shadow-xs flex items-center justify-center text-zinc-400 text-3xl transition-colors';
+            if (icon) icon.className = 'fa-solid fa-bell-slash text-zinc-400';
+
+            // 2. Reset Button Text
+            const simBtn = document.getElementById('collar-stress-sim-btn');
+            const simText = document.getElementById('collar-stress-sim-text');
+            if (simBtn) {
+                simBtn.className = 'w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs flex items-center justify-center gap-2 transition shadow-2xs cursor-pointer';
+                simBtn.setAttribute('onclick', 'triggerAbnormalStressTest()');
+            }
+            if (simText) simText.textContent = 'Uji Kondisi Sapi Stres / Abnormal';
+
+            // 3. Clear System Notification in Navbar
+            if (typeof removeNotification === 'function') {
+                removeNotification('cow-stress-abnormal');
+            }
+            if (typeof createNotification === 'function') {
+                createNotification(
+                    'cow-stress-resolved',
+                    'Kondisi Sapi Kembali Normal',
+                    'Alarm stres sapi ' + cowId + ' telah dinormalkan & buzzer kalung dimatikan.',
+                    'info'
+                );
+            }
+
+            // 4. Log to Terminal Stream
+            const collarTerminal = document.getElementById('collar-terminal-stream');
+            if (collarTerminal) {
+                const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const p = document.createElement('p');
+                p.className = 'text-emerald-400 font-semibold';
+                p.innerHTML = `<span class="text-zinc-500">[${nowStr}]</span> <span class="text-emerald-500">[NORMAL]</span> ${cowId} Kondisi stabil kembali. Buzzer dimatikan.`;
+                collarTerminal.insertBefore(p, collarTerminal.firstChild);
+            }
+
+            // 5. Send CLEAR command to ESP32
+            if (window.SmartFarmAPI && window.SmartFarmAPI.isConnected) {
+                try {
+                    await window.SmartFarmAPI.sendCommand('DEV_001', 'ACT_BUZZER_001', 'CLEAR', {});
+                } catch (e) {
+                    console.warn('Gagal kirim command CLEAR buzzer:', e.message);
+                }
+            }
+
+            // 6. Refresh data from backend
+            if (window.SmartFarmAPI) {
+                window.SmartFarmAPI.syncNow();
+            }
+        }
+
         const actuatorState = { fan: false, led: false, buzzer: false };
 
         function setActuatorUI(type, isOn, meta = null) {
@@ -4482,6 +5086,229 @@
                     }
                 }
 
+                // 3b. Update DEV_001 Smart Collar Hardware Status & Telemetry
+                if (state.devices && state.devices.DEV_001) {
+                    const dev001 = state.devices.DEV_001;
+                    const badge = document.getElementById('collar-active-badge');
+                    const dot = document.getElementById('k1-tile-dot');
+                    const headerDot = document.getElementById('collar-header-dot');
+                    const heroBadge = document.getElementById('collar-hero-status-badge');
+                    const heroStatusTxt = document.getElementById('collar-hero-status-text');
+                    const isOnline = dev001.connection_status === 'ONLINE';
+
+                    if (badge) {
+                        badge.textContent = isOnline ? 'ESP32 DEV_001 Online (EMQX)' : '24 Sensor Aktif (Standby)';
+                        badge.className = isOnline
+                            ? 'rounded-full bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs font-bold text-emerald-700 shadow-xs'
+                            : 'rounded-full bg-white px-4 py-2 text-xs font-semibold text-zinc-800 shadow-xs border border-black/[0.05]';
+                    }
+                    if (dot) dot.className = isOnline ? 'h-2 w-2 rounded-full bg-emerald-500 animate-pulse' : 'h-2 w-2 rounded-full bg-zinc-400';
+                    if (headerDot) headerDot.className = isOnline ? 'h-2 w-2 rounded-full bg-[#10B981] animate-pulse' : 'h-2 w-2 rounded-full bg-zinc-400';
+                    if (heroBadge && heroStatusTxt) {
+                        heroBadge.className = isOnline
+                            ? 'inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800'
+                            : 'inline-flex items-center gap-1 rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[10px] font-bold text-zinc-600';
+                        heroStatusTxt.textContent = isOnline ? 'ONLINE · OPTIMAL' : 'STANDBY';
+                    }
+                }
+
+                // Synchronize Active Cow & RFID Tag
+                let activeUid = state.activeCow?.uid;
+                let activeCowId = state.activeCow?.cow_id;
+
+                if (!activeUid && state.events && state.events.length > 0) {
+                    const rfidEv = state.events.find(e => e.device_id === 'DEV_001' && e.event_type === 'COW_TAG_SCANNED');
+                    if (rfidEv) {
+                        activeUid = rfidEv.uid || rfidEv.metadata?.uid;
+                        activeCowId = rfidEv.metadata?.cow_id || ('COW-' + (activeUid || '').replace(/:/g, ''));
+                    }
+                }
+                if (!activeUid && state.devices?.DEV_001?.config?.active_uid) {
+                    activeUid = state.devices.DEV_001.config.active_uid;
+                    activeCowId = state.devices.DEV_001.config.active_cow_id;
+                }
+                if (!activeUid) {
+                    activeUid = '0D:22:70:05';
+                    activeCowId = 'COW-0D227005';
+                }
+
+                if (activeUid) {
+                    const heroCowIdEl = document.getElementById('collar-hero-cow-id');
+                    const heroUidEl = document.getElementById('collar-hero-uid');
+                    const sensorUidEl = document.getElementById('collar-sensor-rfid-uid');
+                    const sensorCowIdEl = document.getElementById('collar-sensor-cow-id');
+                    const tableCowIdEl = document.getElementById('collar-cow-001-tag-id');
+
+                    if (heroCowIdEl && activeCowId) heroCowIdEl.textContent = activeCowId;
+                    if (heroUidEl) heroUidEl.textContent = activeUid;
+                    if (sensorUidEl) sensorUidEl.textContent = activeUid;
+                    if (sensorCowIdEl && activeCowId) sensorCowIdEl.textContent = activeCowId;
+                    if (tableCowIdEl && activeCowId) tableCowIdEl.textContent = activeCowId;
+                }
+
+                if (state.telemetry && state.telemetry.DEV_001 && state.telemetry.DEV_001.length > 0) {
+                    let heartBpm = null;
+                    let heartQuality = null;
+                    let pulseRaw = null;
+                    let stressScore = null;
+                    let restlVal = null;
+                    let tempC = null;
+                    let accG = null;
+                    let gyroDps = null;
+                    let soundDb = null;
+
+                    state.telemetry.DEV_001.forEach(t => {
+                        if (t.parameter === 'heart_rate_bpm' && heartBpm === null) {
+                            heartBpm = Number(t.value);
+                            heartQuality = t.quality;
+                        }
+                        else if (t.parameter === 'pulse_raw' && pulseRaw === null) pulseRaw = Number(t.value);
+                        else if (t.parameter === 'stress_score' && stressScore === null) stressScore = Number(t.value);
+                        else if (t.parameter === 'restlessness' && restlVal === null) restlVal = Number(t.value);
+                        else if (t.parameter === 'temperature_c' && tempC === null) tempC = Number(t.value);
+                        else if (t.parameter === 'acc_g' && accG === null) accG = Number(t.value);
+                        else if (t.parameter === 'gyro_dps' && gyroDps === null) gyroDps = Number(t.value);
+                        else if (t.parameter === 'sound_db' && soundDb === null) soundDb = Number(t.value);
+                    });
+
+                    const hasValidHeartRate = heartBpm !== null && heartBpm >= 40 && heartBpm <= 180 && heartQuality === 'GOOD';
+
+                    // 1. Update Hero Banner
+                    const heroBpm = document.getElementById('collar-hero-bpm');
+                    const heroTemp = document.getElementById('collar-hero-temp');
+                    const heroAcc = document.getElementById('collar-hero-acc');
+                    if (heroBpm) heroBpm.textContent = hasValidHeartRate ? Math.round(heartBpm) : '--';
+                    if (heroTemp && tempC !== null) heroTemp.textContent = tempC.toFixed(2);
+                    if (heroAcc && accG !== null) heroAcc.textContent = accG.toFixed(2);
+
+                    // 2. Update Sensor 1: Pulse Sensor
+                    const pulseBpmEl = document.getElementById('collar-sensor-pulse-bpm');
+                    const pulseRawEl = document.getElementById('collar-sensor-pulse-raw');
+                    const pulseStatusEl = document.getElementById('collar-sensor-pulse-status');
+                    if (pulseBpmEl) pulseBpmEl.textContent = hasValidHeartRate ? Math.round(heartBpm) : '--';
+                    if (pulseRawEl && pulseRaw !== null) {
+                        const signalMv = pulseRaw > 100 ? Math.round(pulseRaw * 3300 / 4095) : Math.round(pulseRaw);
+                        pulseRawEl.textContent = signalMv;
+                    }
+                    if (pulseStatusEl) {
+                        pulseStatusEl.className = hasValidHeartRate
+                            ? 'mt-3 text-xs font-semibold text-emerald-600 flex items-center gap-1.5'
+                            : 'mt-3 text-xs font-semibold text-amber-600 flex items-center gap-1.5';
+                        pulseStatusEl.innerHTML = hasValidHeartRate
+                            ? '<span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>Detak Valid</span>'
+                            : '<span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span><span>Menunggu Detak Stabil (Tidak Valid)</span>';
+                    }
+
+                    // 3. Update Sensor 2: LM35 Temperature
+                    const tempCEl = document.getElementById('collar-sensor-temp-c');
+                    const tempMvEl = document.getElementById('collar-sensor-temp-mv');
+                    const tempStatusEl = document.getElementById('collar-sensor-temp-status');
+                    if (tempCEl && tempC !== null) tempCEl.textContent = tempC.toFixed(2);
+                    if (tempMvEl && tempC !== null) tempMvEl.textContent = (tempC * 10).toFixed(1);
+                    if (tempStatusEl && tempC !== null) {
+                        const isNormal = tempC >= 30.0 && tempC <= 39.5;
+                        tempStatusEl.className = isNormal ? 'mt-3 text-xs font-semibold text-emerald-600 flex items-center gap-1.5' : 'mt-3 text-xs font-semibold text-rose-600 flex items-center gap-1.5';
+                        tempStatusEl.innerHTML = isNormal
+                            ? '<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span><span>Normal (Fisiologis)</span>'
+                            : '<span class="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse"></span><span>Peringatan Termal</span>';
+                    }
+
+                    // 4. Update Sensor 3: MPU6050 IMU
+                    const imuAccEl = document.getElementById('collar-sensor-imu-acc');
+                    const imuGyroEl = document.getElementById('collar-sensor-imu-gyro');
+                    const imuRestlEl = document.getElementById('collar-sensor-imu-restl');
+                    const imuStatusEl = document.getElementById('collar-sensor-imu-status');
+                    if (imuAccEl && accG !== null) imuAccEl.textContent = accG.toFixed(3);
+                    if (imuGyroEl && gyroDps !== null) imuGyroEl.textContent = gyroDps.toFixed(1);
+                    if (imuRestlEl && restlVal !== null) imuRestlEl.textContent = restlVal.toFixed(1);
+                    if (imuStatusEl && restlVal !== null) {
+                        const isRestless = restlVal > 40;
+                        imuStatusEl.className = isRestless ? 'mt-3 text-xs font-semibold text-amber-600 flex items-center gap-1.5' : 'mt-3 text-xs font-semibold text-emerald-600 flex items-center gap-1.5';
+                        imuStatusEl.innerHTML = isRestless
+                            ? '<span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span><span>Aktivitas Meningkat</span>'
+                            : '<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span><span>Tenang &amp; Berbaring</span>';
+                    }
+
+                    // 5. Update Sensor 4: Sound / Acoustic
+                    const soundDbEl = document.getElementById('collar-sensor-sound-db');
+                    if (soundDbEl && soundDb !== null) soundDbEl.textContent = soundDb.toFixed(1);
+
+                    // 6. Update Stress Dial & Bar
+                    if (stressScore !== null) {
+                        const dialScore = document.getElementById('collar-stress-score-val');
+                        const dialArc = document.getElementById('collar-stress-arc');
+                        const dialBar = document.getElementById('collar-stress-bar');
+                        const dialBadge = document.getElementById('collar-stress-badge');
+                        const scoreInt = Math.max(0, Math.min(100, Math.round(stressScore)));
+
+                        if (dialScore) dialScore.textContent = scoreInt;
+                        if (dialBar) dialBar.style.width = scoreInt + '%';
+                        if (dialArc) {
+                            const offset = Math.round(264 - (264 * scoreInt / 100));
+                            dialArc.style.strokeDashoffset = offset;
+                            dialArc.setAttribute('stroke', scoreInt > 60 ? '#EF4444' : scoreInt > 30 ? '#F59E0B' : '#10B981');
+                        }
+                        if (dialBadge) {
+                            if (scoreInt > 60) {
+                                dialBadge.className = 'font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full';
+                                dialBadge.textContent = 'TINGGI (Mitigasi)';
+                            } else if (scoreInt > 30) {
+                                dialBadge.className = 'font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full';
+                                dialBadge.textContent = 'WASPADA (Perhatian)';
+                            } else {
+                                dialBadge.className = 'font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full';
+                                dialBadge.textContent = 'NORMAL (Tenang)';
+                            }
+                        }
+                    }
+
+                    // 7. Update Live Terminal Stream
+                    const collarTerminal = document.getElementById('collar-terminal-stream');
+                    if (collarTerminal) {
+                        const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        const p = document.createElement('p');
+                        p.className = 'text-zinc-300';
+                        p.innerHTML = `<span class="text-zinc-500">[${nowStr}]</span> <span class="text-[#10B981]">[DEV_001]</span> HR:${hasValidHeartRate ? Math.round(heartBpm) : '--'}bpm | LM35:${tempC ? tempC.toFixed(2) : '--'}°C | IMU:${accG ? accG.toFixed(3) : '--'}g | Snd:${soundDb ? soundDb.toFixed(1) : '--'}dB | ${activeCowId}`;
+                        collarTerminal.insertBefore(p, collarTerminal.firstChild);
+                        while (collarTerminal.children.length > 5) {
+                            collarTerminal.removeChild(collarTerminal.lastChild);
+                        }
+                    }
+
+                    // 8. Update Cattle Monitoring Table (Row 1)
+                    const actEl = document.getElementById('collar-cow-001-activity');
+                    const restlEl = document.getElementById('collar-cow-001-restl');
+                    const stressEl = document.getElementById('collar-cow-001-stress');
+                    const statusEl = document.getElementById('collar-cow-001-status');
+                    const timeEl = document.getElementById('collar-cow-001-time');
+
+                    if (actEl && (accG !== null || heartBpm !== null)) {
+                        actEl.textContent = heartBpm ? `${Math.round(heartBpm)} bpm (HR)` : `Acc: ${Number(accG).toFixed(2)}g`;
+                    }
+                    if (restlEl && restlVal !== null) {
+                        const level = restlVal > 50 ? 'Tinggi' : restlVal > 25 ? 'Sedang' : 'Rendah';
+                        restlEl.textContent = `${level} (${Number(restlVal).toFixed(1)})`;
+                    }
+                    if (stressEl && stressScore !== null) {
+                        stressEl.textContent = Math.round(stressScore);
+                    }
+                    if (statusEl && stressScore !== null) {
+                        if (stressScore > 60) {
+                            statusEl.className = 'inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-0.5 font-semibold text-red-800';
+                            statusEl.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse"></span>Kritis';
+                        } else if (stressScore > 30) {
+                            statusEl.className = 'inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800';
+                            statusEl.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>Warning';
+                        } else {
+                            statusEl.className = 'inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-semibold text-[#065F46]';
+                            statusEl.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-[#10B981]"></span>Normal';
+                        }
+                    }
+                    if (timeEl) {
+                        timeEl.textContent = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    }
+                }
+
                 // 4. Update Backend Events in Notifications & Gate Log
                 if (state.events && state.events.length > 0) {
                     state.events.slice(0, 5).forEach(ev => {
@@ -4516,6 +5343,120 @@
 
             // Start polling backend (2000ms untuk sinkronisasi realtime presisi tinggi selevel Moo-nitoring)
             window.SmartFarmAPI.startPolling(2000);
+
+            // Auto-refresh 1 menit sekali (sinkronisasi menyeluruh)
+            setInterval(() => {
+                if (window.SmartFarmAPI) {
+                    window.SmartFarmAPI.syncNow();
+                }
+            }, 60000);
+
+            // ─── Direct EMQX MQTT WebSocket Client ───
+            function initLiveEmqxMqtt() {
+                try {
+                    if (typeof mqtt === 'undefined') return;
+                    const clientId = 'smartfarm-web-' + Math.random().toString(16).substring(2, 8);
+                    const client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+                        clientId: clientId,
+                        clean: true,
+                        connectTimeout: 5000,
+                        reconnectPeriod: 4000,
+                    });
+
+                    client.on('connect', () => {
+                        console.log('[MQTT-WEB] Terhubung ke EMQX WebSocket broker.emqx.io:8084');
+                        client.subscribe('sf-kandang-sapih/farm/FARM_001/barn/BARN_001/zone/ZONE_001/device/DEV_001/#');
+                    });
+
+                    client.on('message', (topic, payload) => {
+                        try {
+                            const data = JSON.parse(payload.toString());
+                            if (topic.endsWith('/event') && data.payload) {
+                                const uid = data.payload.metadata?.uid || data.payload.uid;
+                                const cowId = data.payload.metadata?.cow_id || ('COW-' + (uid || '').replace(/:/g, ''));
+                                if (uid) {
+                                    const heroCowIdEl = document.getElementById('collar-hero-cow-id');
+                                    const heroUidEl = document.getElementById('collar-hero-uid');
+                                    const sensorUidEl = document.getElementById('collar-sensor-rfid-uid');
+                                    const sensorCowIdEl = document.getElementById('collar-sensor-cow-id');
+                                    const tableCowIdEl = document.getElementById('collar-cow-001-tag-id');
+
+                                    if (heroCowIdEl && cowId) heroCowIdEl.textContent = cowId;
+                                    if (heroUidEl) heroUidEl.textContent = uid;
+                                    if (sensorUidEl) sensorUidEl.textContent = uid;
+                                    if (sensorCowIdEl && cowId) sensorCowIdEl.textContent = cowId;
+                                    if (tableCowIdEl && cowId) tableCowIdEl.textContent = cowId;
+                                }
+                            } else if (topic.endsWith('/telemetry') && data.payload && data.payload.readings) {
+                                let liveTemp = null, liveSnd = null, liveAcc = null, liveGyro = null, liveRestl = null, liveBpm = null, liveRaw = null, liveStress = null, liveHrQual = null;
+                                data.payload.readings.forEach(r => {
+                                    if (r.parameter === 'temperature_c') liveTemp = Number(r.value);
+                                    else if (r.parameter === 'sound_db') liveSnd = Number(r.value);
+                                    else if (r.parameter === 'acc_g') liveAcc = Number(r.value);
+                                    else if (r.parameter === 'gyro_dps') liveGyro = Number(r.value);
+                                    else if (r.parameter === 'restlessness') liveRestl = Number(r.value);
+                                    else if (r.parameter === 'heart_rate_bpm') { liveBpm = Number(r.value); liveHrQual = r.quality; }
+                                    else if (r.parameter === 'pulse_raw') liveRaw = Number(r.value);
+                                    else if (r.parameter === 'stress_score') liveStress = Number(r.value);
+                                });
+
+                                const isBpmOk = liveBpm !== null && liveBpm >= 40 && liveBpm <= 180 && liveHrQual === 'GOOD';
+                                const heroBpm = document.getElementById('collar-hero-bpm');
+                                const heroTemp = document.getElementById('collar-hero-temp');
+                                const heroAcc = document.getElementById('collar-hero-acc');
+                                if (heroBpm) heroBpm.textContent = isBpmOk ? Math.round(liveBpm) : '--';
+                                if (heroTemp && liveTemp !== null) heroTemp.textContent = liveTemp.toFixed(2);
+                                if (heroAcc && liveAcc !== null) heroAcc.textContent = liveAcc.toFixed(2);
+
+                                const pulseBpmEl = document.getElementById('collar-sensor-pulse-bpm');
+                                const pulseRawEl = document.getElementById('collar-sensor-pulse-raw');
+                                const pulseStatusEl = document.getElementById('collar-sensor-pulse-status');
+                                if (pulseBpmEl) pulseBpmEl.textContent = isBpmOk ? Math.round(liveBpm) : '--';
+                                if (pulseRawEl && liveRaw !== null) pulseRawEl.textContent = liveRaw > 100 ? Math.round(liveRaw * 3300 / 4095) : Math.round(liveRaw);
+                                if (pulseStatusEl) {
+                                    pulseStatusEl.className = isBpmOk
+                                        ? 'mt-3 text-xs font-semibold text-emerald-600 flex items-center gap-1.5'
+                                        : 'mt-3 text-xs font-semibold text-amber-600 flex items-center gap-1.5';
+                                    pulseStatusEl.innerHTML = isBpmOk
+                                        ? '<span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>Detak Valid</span>'
+                                        : '<span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span><span>Menunggu Detak Stabil (Tidak Valid)</span>';
+                                }
+
+                                const tempCEl = document.getElementById('collar-sensor-temp-c');
+                                const tempMvEl = document.getElementById('collar-sensor-temp-mv');
+                                if (tempCEl && liveTemp !== null) tempCEl.textContent = liveTemp.toFixed(2);
+                                if (tempMvEl && liveTemp !== null) tempMvEl.textContent = (liveTemp * 10).toFixed(1);
+
+                                const imuAccEl = document.getElementById('collar-sensor-imu-acc');
+                                const imuGyroEl = document.getElementById('collar-sensor-imu-gyro');
+                                const imuRestlEl = document.getElementById('collar-sensor-imu-restl');
+                                if (imuAccEl && liveAcc !== null) imuAccEl.textContent = liveAcc.toFixed(3);
+                                if (imuGyroEl && liveGyro !== null) imuGyroEl.textContent = liveGyro.toFixed(1);
+                                if (imuRestlEl && liveRestl !== null) imuRestlEl.textContent = liveRestl.toFixed(1);
+
+                                const soundDbEl = document.getElementById('collar-sensor-sound-db');
+                                if (soundDbEl && liveSnd !== null) soundDbEl.textContent = liveSnd.toFixed(1);
+
+                                const collarTerminal = document.getElementById('collar-terminal-stream');
+                                if (collarTerminal) {
+                                    const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                                    const p = document.createElement('p');
+                                    p.className = 'text-zinc-300';
+                                    p.innerHTML = `<span class="text-zinc-500">[${nowStr}]</span> <span class="text-[#10B981]">[MQTT EMQX]</span> HR:${isBpmOk ? Math.round(liveBpm) : '--'}bpm | LM35:${liveTemp ? liveTemp.toFixed(2) : '--'}°C | IMU:${liveAcc ? liveAcc.toFixed(3) : '--'}g | Snd:${liveSnd ? liveSnd.toFixed(1) : '--'}dB`;
+                                    collarTerminal.insertBefore(p, collarTerminal.firstChild);
+                                    while (collarTerminal.children.length > 5) collarTerminal.removeChild(collarTerminal.lastChild);
+                                }
+                            }
+                        } catch (e) {
+                            console.error('[MQTT-WEB] Error memproses payload:', e);
+                        }
+                    });
+                } catch (e) {
+                    console.warn('[MQTT-WEB] EMQX WebSocket error:', e);
+                }
+            }
+
+            initLiveEmqxMqtt();
         }
 
         // ─── HELPER FORMAT WAKTU 24 JAM (TANPA AM/PM) ───
